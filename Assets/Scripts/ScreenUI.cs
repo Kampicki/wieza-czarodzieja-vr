@@ -18,11 +18,13 @@ namespace WizardTower
     {
         public Font font;
         public Font fontLight;
+        public Font fontDisplay;
+        public Font fontTitle;
         public PcPlayer player;
         public Volume volume;
         public ScriptableRendererFeature ssao;
 
-        enum Panel { None, Main, HowTo, Settings, Pause, GameOver }
+        enum Panel { None, Main, HowTo, Settings, Pause, GameOver, Upgrade }
 
         Panel current = Panel.None, back = Panel.Main;
         bool built;
@@ -34,7 +36,7 @@ namespace WizardTower
         float fadeTarget, fade = 1f, damage;
 
         // HUD
-        Text waveVal, goblinVal, scoreVal, bestVal, hpVal, manaVal, toastText, comboText, comboSub;
+        Text waveVal, goblinVal, scoreVal, hpVal, manaVal, toastText, comboText, comboSub;
         RectTransform hpFill, hpGhost, manaFill, manaGhost, scoreRt, comboRt;
         Image hpFillImg, chargeRing, hitMarkerGroupImg;
         RectTransform hitMarker;
@@ -43,7 +45,31 @@ namespace WizardTower
         PotionSlot redSlot, blueSlot;
         RectTransform markerRoot;
         CanvasGroup centerGroup;
-        readonly List<Image> markers = new List<Image>();
+        readonly List<Marker> markers = new List<Marker>();
+
+        class Marker
+        {
+            public RectTransform root;
+            public Image tri, barBg, bar;
+        }
+
+        // boss i ulepszenia w HUD
+        RectTransform bossRt, bossFill, bossGhost, ownedRt;
+        CanvasGroup bossGroup;
+        float bossGhostV = 1f;
+        int ownedVersion = -1;
+
+        // wybor ulepszenia
+        RectTransform upCards;
+        Text upSub;
+        float upT;
+        readonly List<UpgradeType> upTypes = new List<UpgradeType>();
+        readonly List<RectTransform> upAnims = new List<RectTransform>();
+
+        // rozdzielczosc
+        readonly List<Vector2Int> resList = new List<Vector2Int>();
+        int resIdx;
+        Text resLabel;
 
         // komunikaty
         Text msgBig, msgSub;
@@ -51,8 +77,8 @@ namespace WizardTower
         float msgT, msgDur;
 
         // menu
-        Text bestMenu;
-        RectTransform titleRt;
+        RectTransform titleRt, menuCol;
+        const float TitleX = 110f;
         float menuT;
 
         // game over
@@ -74,6 +100,8 @@ namespace WizardTower
             if (built) return;
             UiKit.Font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             UiKit.FontLight = fontLight ? fontLight : UiKit.Font;
+            UiKit.FontDisplay = fontDisplay ? fontDisplay : UiKit.Font;
+            UiKit.FontTitle = fontTitle ? fontTitle : UiKit.FontDisplay;
             if (volume)
             {
                 var prof = volume.profile; // kopia w pamieci, asset zostaje nietkniety
@@ -87,6 +115,7 @@ namespace WizardTower
             BuildSettings();
             BuildPause();
             BuildGameOver();
+            BuildUpgrade();
             fader.transform.SetAsLastSibling();
             built = true;
             LoadSettings();
@@ -172,23 +201,21 @@ namespace WizardTower
 
             // --- fala (lewy gorny rog)
             var wave = UiKit.Card(hud, "WavePanel", new Vector2(330f, 108f), new Vector2(36f, -32f), new Vector2(0f, 1f));
-            UiKit.Txt(wave, "L", "FALA", 20, UiKit.Gold, TextAnchor.UpperLeft).rectTransform.Place(new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(120f, 26f));
+            UiKit.Txt(wave, "L", "FALA", 20, UiKit.Gold, TextAnchor.UpperLeft).Display().rectTransform.Place(new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(120f, 26f));
             waveVal = UiKit.Txt(wave, "V", "1", 56, Color.white, TextAnchor.UpperLeft).Shadowed();
             waveVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(22f, -36f), new Vector2(120f, 64f));
             var sep = UiKit.Img(wave, "Sep", null, new Color(1f, 0.8f, 0.45f, 0.3f));
             sep.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(140f, 0f), new Vector2(2f, 64f));
-            UiKit.Txt(wave, "GL", "GOBLINY", 20, new Color(0.65f, 0.9f, 0.45f), TextAnchor.UpperLeft).rectTransform.Place(new Vector2(0f, 1f), new Vector2(162f, -14f), new Vector2(150f, 26f));
+            UiKit.Txt(wave, "GL", "GOBLINY", 20, new Color(0.65f, 0.9f, 0.45f), TextAnchor.UpperLeft).Display().rectTransform.Place(new Vector2(0f, 1f), new Vector2(162f, -14f), new Vector2(150f, 26f));
             goblinVal = UiKit.Txt(wave, "GV", "0", 44, Color.white, TextAnchor.UpperLeft).Shadowed();
             goblinVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(160f, -42f), new Vector2(150f, 54f));
 
             // --- wynik (prawy gorny rog)
             var score = UiKit.Card(hud, "ScorePanel", new Vector2(330f, 108f), new Vector2(-36f, -32f), new Vector2(1f, 1f));
-            UiKit.Txt(score, "L", "WYNIK", 20, UiKit.Gold, TextAnchor.UpperRight).rectTransform.Place(new Vector2(1f, 1f), new Vector2(-24f, -14f), new Vector2(200f, 26f));
+            UiKit.Txt(score, "L", "WYNIK", 20, UiKit.Gold, TextAnchor.UpperRight).Display().rectTransform.Place(new Vector2(1f, 1f), new Vector2(-24f, -14f), new Vector2(200f, 26f));
             scoreVal = UiKit.Txt(score, "V", "0", 50, Color.white, TextAnchor.MiddleRight).Gradient(UiKit.GoldLight, UiKit.Gold).Shadowed();
             scoreRt = scoreVal.rectTransform;
             scoreRt.Place(new Vector2(1f, 1f), new Vector2(-24f, -64f), new Vector2(280f, 58f), new Vector2(1f, 0.5f));
-            bestVal = UiKit.Txt(score, "B", "Rekord 0", 18, new Color(1f, 1f, 1f, 0.55f), TextAnchor.UpperLeft, true);
-            bestVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(24f, -16f), new Vector2(160f, 24f));
 
             // --- paski wiezy i many (lewy dol)
             var bars = UiKit.Card(hud, "BarsPanel", new Vector2(560f, 150f), new Vector2(36f, 36f), Vector2.zero);
@@ -198,6 +225,25 @@ namespace WizardTower
             // --- mikstury (prawy dol)
             redSlot = BuildPotionSlot(hud, Potion.Kind.Health, "Q", new Vector2(-152f, 36f), new Color(1f, 0.2f, 0.25f));
             blueSlot = BuildPotionSlot(hud, Potion.Kind.Mana, "E", new Vector2(-36f, 36f), new Color(0.25f, 0.55f, 1f));
+
+            // --- pasek bossa (gora, srodek)
+            bossRt = UiKit.Rect("BossBar", hud);
+            bossRt.Place(new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(780f, 74f), new Vector2(0.5f, 1f));
+            bossGroup = bossRt.Group();
+            bossGroup.alpha = 0f;
+            UiKit.Txt(bossRt, "Name", "WÓDZ OGRÓW", 28, new Color(1f, 0.78f, 0.62f), TextAnchor.UpperCenter).Display()
+                .Outlined(new Color(0.15f, 0.02f, 0f, 0.8f), 1.5f).Shadowed()
+                .rectTransform.Place(new Vector2(0.5f, 1f), Vector2.zero, new Vector2(780f, 36f));
+            var btrack = UiKit.Img(bossRt, "Track", UiKit.Rounded, new Color(0f, 0f, 0f, 0.7f), true, 1.6f);
+            btrack.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(760f, 24f), new Vector2(0.5f, 0f));
+            bossGhost = MakeFill(btrack.rectTransform, "Ghost", new Color(1f, 0.9f, 0.7f, 0.5f), out _);
+            bossFill = MakeFill(btrack.rectTransform, "Fill", Color.white, out var bfImg);
+            bfImg.Gradient(new Color(1f, 0.38f, 0.25f), new Color(0.65f, 0.04f, 0.04f));
+            UiKit.Img(btrack.transform, "Frame", UiKit.Frame, new Color(1f, 0.6f, 0.4f, 0.6f), true, 1.6f).rectTransform.Stretch(-1f);
+
+            // --- zdobyte ulepszenia (pod karta fali)
+            ownedRt = UiKit.Rect("Owned", hud);
+            ownedRt.Place(new Vector2(0f, 1f), new Vector2(40f, -158f), new Vector2(700f, 54f), new Vector2(0f, 1f));
 
             // --- znaczniki wrogow
             markerRoot = UiKit.Rect("Markers", hud);
@@ -242,7 +288,7 @@ namespace WizardTower
             // combo pod celownikiem
             comboRt = UiKit.Rect("Combo", center);
             comboRt.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(600f, 100f));
-            comboText = UiKit.Txt(comboRt, "C", "", 54, Color.white, TextAnchor.MiddleCenter)
+            comboText = UiKit.Txt(comboRt, "C", "", 54, Color.white, TextAnchor.MiddleCenter).Display()
                 .Gradient(new Color(1f, 0.75f, 1f), new Color(0.85f, 0.3f, 1f)).Outlined(new Color(0.15f, 0f, 0.2f, 0.8f));
             comboText.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(600f, 70f));
             comboSub = UiKit.Txt(comboRt, "S", "", 26, UiKit.GoldLight, TextAnchor.MiddleCenter).Shadowed();
@@ -252,7 +298,7 @@ namespace WizardTower
             // duzy komunikat
             msgRt = UiKit.Rect("Message", center);
             msgRt.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 250f), new Vector2(1400f, 160f));
-            msgBig = UiKit.Txt(msgRt, "Big", "", 82, Color.white, TextAnchor.MiddleCenter)
+            msgBig = UiKit.Txt(msgRt, "Big", "", 80, Color.white, TextAnchor.MiddleCenter).Display()
                 .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.18f, 0.08f, 0.02f, 0.85f), 2.5f).Shadowed(4f, 0.5f);
             msgBig.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 24f), new Vector2(1400f, 100f));
             msgSub = UiKit.Txt(msgRt, "Sub", "", 32, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f);
@@ -293,7 +339,7 @@ namespace WizardTower
         void BuildBar(RectTransform parent, string label, float y, Color color, out Text val,
             out RectTransform fill, out RectTransform ghost, out Image fillImg)
         {
-            UiKit.Txt(parent, label, label, 20, UiKit.Gold, TextAnchor.UpperLeft)
+            UiKit.Txt(parent, label, label, 20, UiKit.Gold, TextAnchor.UpperLeft).Display()
                 .rectTransform.Place(new Vector2(0f, 1f), new Vector2(26f, -16f + y), new Vector2(200f, 26f));
             val = UiKit.Txt(parent, label + "Val", "100", 22, Color.white, TextAnchor.UpperRight);
             val.rectTransform.Place(new Vector2(1f, 1f), new Vector2(-26f, -14f + y), new Vector2(200f, 28f));
@@ -342,7 +388,7 @@ namespace WizardTower
             neck.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(16f, 20f));
             var cork = UiKit.Img(card, "Cork", UiKit.Rounded, new Color(0.75f, 0.55f, 0.35f), true, 4f);
             cork.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 31f), new Vector2(20f, 9f));
-            var body = UiKit.Img(card, "Body", UiKit.Circle, col);
+            var body = UiKit.Img(card, "Body", UiKit.Circle, Color.white);
             body.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(50f, 50f));
             body.Gradient(Color.Lerp(col, Color.white, 0.35f), new Color(col.r * 0.7f, col.g * 0.7f, col.b * 0.7f));
             var shine = UiKit.Img(card, "Shine", UiKit.Circle, new Color(1f, 1f, 1f, 0.55f));
@@ -366,61 +412,55 @@ namespace WizardTower
         void BuildMain()
         {
             var p = PanelRoot(Panel.Main, "MainMenu");
-            var shade = UiKit.Img(p, "Shade", UiKit.HGrad, new Color(0.02f, 0.01f, 0.04f, 0.88f));
+            var shade = UiKit.Img(p, "Shade", UiKit.HGrad, new Color(0.02f, 0.01f, 0.04f, 0.92f));
             shade.rectTransform.anchorMin = Vector2.zero;
             shade.rectTransform.anchorMax = new Vector2(0f, 1f);
             shade.rectTransform.pivot = new Vector2(0f, 0.5f);
-            shade.rectTransform.sizeDelta = new Vector2(1150f, 0f);
-            var bshade = UiKit.Img(p, "BottomShade", UiKit.VGrad, new Color(0f, 0f, 0f, 0.55f));
+            shade.rectTransform.sizeDelta = new Vector2(1250f, 0f);
+            var bshade = UiKit.Img(p, "BottomShade", UiKit.VGrad, new Color(0f, 0f, 0f, 0.5f));
             bshade.rectTransform.anchorMin = Vector2.zero;
             bshade.rectTransform.anchorMax = new Vector2(1f, 0f);
             bshade.rectTransform.pivot = new Vector2(0.5f, 0f);
-            bshade.rectTransform.sizeDelta = new Vector2(0f, 260f);
+            bshade.rectTransform.sizeDelta = new Vector2(0f, 220f);
 
             titleRt = UiKit.Rect("Title", p);
-            titleRt.Place(new Vector2(0f, 1f), new Vector2(140f, -150f), new Vector2(900f, 320f), new Vector2(0f, 1f));
-            var glow = UiKit.Img(titleRt, "Glow", UiKit.Glow, new Color(1f, 0.55f, 0.2f, 0.28f));
-            glow.rectTransform.Place(new Vector2(0f, 1f), new Vector2(-120f, 90f), new Vector2(900f, 380f), new Vector2(0f, 1f));
-            UiKit.Txt(titleRt, "Pre", "OBROŃ  SWOJĄ  MAGICZNĄ  TWIERDZĘ", 20, new Color(1f, 0.85f, 0.55f, 0.8f), TextAnchor.UpperLeft, true)
-                .rectTransform.Place(new Vector2(0f, 1f), new Vector2(6f, 0f), new Vector2(800f, 30f), new Vector2(0f, 1f));
-            UiKit.Txt(titleRt, "T1", "WIEŻA", 138, Color.white, TextAnchor.UpperLeft)
-                .Gradient(new Color(1f, 0.95f, 0.75f), new Color(0.95f, 0.58f, 0.18f))
-                .Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(6f, 0.55f)
-                .rectTransform.Place(new Vector2(0f, 1f), new Vector2(0f, -26f), new Vector2(900f, 160f), new Vector2(0f, 1f));
-            UiKit.Txt(titleRt, "T2", "CZARODZIEJA", 74, Color.white, TextAnchor.UpperLeft)
-                .Gradient(new Color(0.95f, 0.85f, 1f), new Color(0.62f, 0.48f, 1f))
-                .Outlined(new Color(0.08f, 0.03f, 0.18f, 0.9f), 2.5f).Shadowed(5f, 0.55f)
-                .rectTransform.Place(new Vector2(0f, 1f), new Vector2(6f, -176f), new Vector2(900f, 90f), new Vector2(0f, 1f));
-            var line = UiKit.Img(titleRt, "Line", UiKit.HGrad, UiKit.Gold);
-            line.rectTransform.Place(new Vector2(0f, 1f), new Vector2(8f, -282f), new Vector2(520f, 3f), new Vector2(0f, 1f));
+            titleRt.Place(new Vector2(0f, 1f), new Vector2(TitleX, -110f), new Vector2(820f, 320f), new Vector2(0f, 1f));
+            var glow = UiKit.Img(titleRt, "Glow", UiKit.Glow, new Color(1f, 0.5f, 0.15f, 0.26f));
+            glow.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1100f, 520f));
+            UiKit.Txt(titleRt, "T1", "WIEŻA", 150, Color.white, TextAnchor.UpperCenter).TitleFont()
+                .Gradient(new Color(1f, 0.97f, 0.82f), new Color(0.94f, 0.58f, 0.18f))
+                .Outlined(new Color(0.22f, 0.09f, 0.02f, 0.95f), 3f).Shadowed(7f, 0.6f)
+                .rectTransform.Place(new Vector2(0.5f, 1f), Vector2.zero, new Vector2(900f, 180f));
+            // ornament: linia - rombik - linia
+            var lineL = UiKit.Img(titleRt, "LineL", UiKit.HGrad, UiKit.Gold);
+            lineL.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(-22f, -198f), new Vector2(250f, 2f), new Vector2(0f, 0.5f));
+            lineL.rectTransform.localScale = new Vector3(-1f, 1f, 1f);
+            var lineR = UiKit.Img(titleRt, "LineR", UiKit.HGrad, UiKit.Gold);
+            lineR.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(22f, -198f), new Vector2(250f, 2f), new Vector2(0f, 0.5f));
             var gem = UiKit.Img(titleRt, "Gem", UiKit.Rounded, UiKit.GoldLight, true, 4f);
-            gem.rectTransform.Place(new Vector2(0f, 1f), new Vector2(2f, -275f), new Vector2(16f, 16f), new Vector2(0f, 1f));
+            gem.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -198f), new Vector2(15f, 15f));
             gem.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            UiKit.Txt(titleRt, "T2", "CZARODZIEJA", 62, Color.white, TextAnchor.UpperCenter).Display()
+                .Gradient(new Color(0.97f, 0.92f, 1f), new Color(0.68f, 0.54f, 1f))
+                .Outlined(new Color(0.08f, 0.03f, 0.18f, 0.95f), 2f).Shadowed(5f, 0.6f)
+                .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -218f), new Vector2(900f, 80f));
 
-            var col = UiKit.Rect("Buttons", p);
-            col.Place(new Vector2(0f, 0.5f), new Vector2(146f, -70f), new Vector2(420f, 400f), new Vector2(0f, 0.5f));
-            float y = 140f;
-            void B(string label, UnityEngine.Events.UnityAction a, bool primary = false)
+            menuCol = UiKit.Rect("Buttons", p);
+            menuCol.Place(new Vector2(0f, 1f), new Vector2(TitleX + 410f, -500f), new Vector2(600f, 420f), new Vector2(0.5f, 1f));
+            float y = 0f;
+            void B(string label, UnityEngine.Events.UnityAction a, int size, bool primary = false)
             {
-                var b = UiKit.MakeButton(col, label, a, new Vector2(400f, primary ? 76f : 64f), primary, primary ? 34 : 28);
+                var b = UiKit.MakeMenuItem(menuCol, label, a, size, primary);
                 var rt = (RectTransform)b.transform;
-                rt.anchorMin = rt.anchorMax = new Vector2(0f, 0.5f);
-                rt.pivot = new Vector2(0f, 0.5f);
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
+                rt.pivot = new Vector2(0.5f, 1f);
                 rt.anchoredPosition = new Vector2(0f, y);
-                y -= primary ? 100f : 82f;
+                y -= rt.sizeDelta.y + (primary ? 14f : 2f);
             }
-            B("GRAJ", OnPlay, true);
-            B("JAK GRAĆ", () => Open(Panel.HowTo));
-            B("USTAWIENIA", () => Open(Panel.Settings));
-            B("WYJDŹ", Quit);
-
-            bestMenu = UiKit.Txt(p, "Best", "", 26, UiKit.Gold, TextAnchor.LowerLeft).Shadowed();
-            bestMenu.rectTransform.Place(Vector2.zero, new Vector2(146f, 92f), new Vector2(700f, 34f), Vector2.zero);
-            UiKit.Txt(p, "VrInfo", "Masz gogle VR? Podłącz je przez Quest Link albo SteamVR i uruchom grę ponownie - włączy się tryb VR.",
-                    19, new Color(1f, 1f, 1f, 0.55f), TextAnchor.LowerLeft, true)
-                .rectTransform.Place(Vector2.zero, new Vector2(146f, 52f), new Vector2(1200f, 28f), Vector2.zero);
-            UiKit.Txt(p, "Ver", "Unity 6  ·  modele: Blender  ·  v1.1", 17, new Color(1f, 1f, 1f, 0.4f), TextAnchor.LowerRight, true)
-                .rectTransform.Place(new Vector2(1f, 0f), new Vector2(-40f, 36f), new Vector2(600f, 26f), new Vector2(1f, 0f));
+            B("GRAJ", OnPlay, 66, true);
+            B("JAK GRAĆ", () => Open(Panel.HowTo), 38);
+            B("USTAWIENIA", () => Open(Panel.Settings), 38);
+            B("WYJDŹ", Quit, 38);
         }
 
         RectTransform Modal(Panel p, string name, string title, Vector2 size)
@@ -431,7 +471,7 @@ namespace WizardTower
             var glow = UiKit.Img(card, "Glow", UiKit.Glow, new Color(0.6f, 0.4f, 1f, 0.18f));
             glow.rectTransform.Stretch(-160f);
             glow.transform.SetAsFirstSibling();
-            UiKit.Txt(card, "Title", title, 54, Color.white, TextAnchor.UpperCenter)
+            UiKit.Txt(card, "Title", title, 54, Color.white, TextAnchor.UpperCenter).Display()
                 .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.18f, 0.08f, 0.02f, 0.85f)).Shadowed(3f, 0.5f)
                 .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -30f), new Vector2(size.x, 70f));
             var line = UiKit.Img(card, "Line", null, new Color(1f, 0.8f, 0.45f, 0.35f));
@@ -441,10 +481,10 @@ namespace WizardTower
 
         void BuildHowTo()
         {
-            var card = Modal(Panel.HowTo, "HowTo", "JAK GRAĆ", new Vector2(1240f, 820f));
+            var card = Modal(Panel.HowTo, "HowTo", "JAK GRAĆ", new Vector2(1240f, 860f));
             void Column(float x, string head, (string key, string text)[] rows)
             {
-                UiKit.Txt(card, head, head, 30, UiKit.Gold, TextAnchor.UpperLeft)
+                UiKit.Txt(card, head, head, 30, UiKit.Gold, TextAnchor.UpperLeft).Display()
                     .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(x, -140f), new Vector2(520f, 40f), new Vector2(0f, 1f));
                 float yy = -200f;
                 foreach (var r in rows)
@@ -465,6 +505,7 @@ namespace WizardTower
                 ("WASD", "chodzenie po szczycie wieży"),
                 ("Q", "czerwona mikstura: +35 HP wieży"),
                 ("E", "niebieska mikstura: pełna mana"),
+                ("1 2 3", "wybór ulepszenia po fali"),
                 ("ESC", "pauza"),
             });
             Column(40f, "GOGLE VR", new[]
@@ -474,10 +515,11 @@ namespace WizardTower
                 ("GRIP", "złap miksturę i przyłóż do ust"),
                 ("GAŁKA", "obrót"),
                 ("KULA", "dotknij fioletowej kuli = start"),
+                ("ULEPSZ.", "dotknij kuli ulepszenia lub traf ją"),
             });
             UiKit.Txt(card, "Goal",
-                    "Gobliny nadchodzą trzema ścieżkami z obozów w lesie. Nie pozwól im zburzyć wieży!\n" +
-                    "Co 3. fala przychodzą brutale w hełmach. Kilka goblinów jednym wybuchem = COMBO i bonus.",
+                    "Po każdej fali wybierasz ulepszenie: meteory, pioruny, ognisty duch, podpalenie i więcej.\n" +
+                    "Bombowce biegną pod mur i wybuchają - zabij je pierwsze! Co 5. fala nadchodzi Wódz Ogrów.",
                     22, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter, true)
                 .rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1100f, 70f), new Vector2(0.5f, 0f));
             var b = UiKit.MakeButton(card, "WRÓĆ", Back, new Vector2(260f, 60f));
@@ -488,9 +530,9 @@ namespace WizardTower
 
         void BuildSettings()
         {
-            var card = Modal(Panel.Settings, "Settings", "USTAWIENIA", new Vector2(860f, 700f));
+            var card = Modal(Panel.Settings, "Settings", "USTAWIENIA", new Vector2(860f, 940f));
             var list = UiKit.Rect("List", card);
-            list.Place(new Vector2(0.5f, 1f), new Vector2(0f, -140f), new Vector2(680f, 440f), new Vector2(0.5f, 1f));
+            list.Place(new Vector2(0.5f, 1f), new Vector2(0f, -136f), new Vector2(680f, 700f), new Vector2(0.5f, 1f));
             float y = 0f;
             void Add(RectTransform rt, float h)
             {
@@ -503,8 +545,14 @@ namespace WizardTower
                 v => { PcPlayer.Sensitivity = v; PlayerPrefs.SetFloat("pc_sens", v); }, 680f).transform, 96f);
             Add((RectTransform)UiKit.MakeSlider(list, "Pole widzenia (FOV)", 55f, 100f, PlayerPrefs.GetFloat("pc_fov", 72f), v => Mathf.RoundToInt(v) + "°",
                 v => { if (player && player.cam) player.cam.fieldOfView = v; PlayerPrefs.SetFloat("pc_fov", v); }, 680f).transform, 96f);
-            Add((RectTransform)UiKit.MakeSlider(list, "Głośność", 0f, 1f, PlayerPrefs.GetFloat("volume", 1f), v => Mathf.RoundToInt(v * 100f) + "%",
-                v => { AudioListener.volume = v; PlayerPrefs.SetFloat("volume", v); }, 680f).transform, 110f);
+            Add((RectTransform)UiKit.MakeSlider(list, "Głośność ogólna", 0f, 1f, PlayerPrefs.GetFloat("volume", 1f), v => Mathf.RoundToInt(v * 100f) + "%",
+                v => { AudioListener.volume = v; PlayerPrefs.SetFloat("volume", v); }, 680f).transform, 96f);
+            Add((RectTransform)UiKit.MakeSlider(list, "Muzyka", 0f, 1f, PlayerPrefs.GetFloat("music", 0.6f), v => Mathf.RoundToInt(v * 100f) + "%",
+                v => { Music.Volume = v; PlayerPrefs.SetFloat("music", v); }, 680f).transform, 110f);
+
+            var res = UiKit.MakeButton(list, "", CycleResolution, new Vector2(680f, 58f), false, 24);
+            resLabel = res.GetComponentInChildren<Text>();
+            Add((RectTransform)res.transform, 74f);
 
             var fs = UiKit.MakeButton(list, "", ToggleFullscreen, new Vector2(680f, 58f), false, 24);
             fsLabel = fs.GetComponentInChildren<Text>();
@@ -521,7 +569,7 @@ namespace WizardTower
         {
             var p = PanelRoot(Panel.Pause, "Pause");
             Dim(p, new Color(0.02f, 0.01f, 0.05f, 0.5f));
-            UiKit.Txt(p, "Title", "PAUZA", 110, Color.white, TextAnchor.MiddleCenter)
+            UiKit.Txt(p, "Title", "PAUZA", 110, Color.white, TextAnchor.MiddleCenter).Display()
                 .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f)
                 .rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(900f, 140f));
             float y = 150f;
@@ -542,10 +590,10 @@ namespace WizardTower
         {
             var p = PanelRoot(Panel.GameOver, "GameOver");
             Dim(p, new Color(0.12f, 0.01f, 0.02f, 0.55f));
-            goTitle = UiKit.Txt(p, "Title", "WIEŻA PADŁA", 120, Color.white, TextAnchor.MiddleCenter)
+            goTitle = UiKit.Txt(p, "Title", "WIEŻA PADŁA", 116, Color.white, TextAnchor.MiddleCenter).TitleFont()
                 .Gradient(new Color(1f, 0.75f, 0.5f), new Color(0.85f, 0.12f, 0.08f)).Outlined(new Color(0.15f, 0.02f, 0f, 0.9f), 3f).Shadowed(6f, 0.6f);
             goTitle.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 290f), new Vector2(1400f, 150f));
-            goRecord = UiKit.Txt(p, "Record", "NOWY REKORD!", 40, Color.white, TextAnchor.MiddleCenter)
+            goRecord = UiKit.Txt(p, "Record", "NOWY REKORD!", 40, Color.white, TextAnchor.MiddleCenter).Display()
                 .Gradient(UiKit.GoldLight, UiKit.Gold).Outlined(new Color(0.25f, 0.1f, 0f, 0.9f)).Shadowed();
             goRecord.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 190f), new Vector2(800f, 60f));
 
@@ -560,6 +608,137 @@ namespace WizardTower
             ((RectTransform)menu.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -280f), new Vector2(440f, 62f));
         }
 
+        void BuildUpgrade()
+        {
+            var p = PanelRoot(Panel.Upgrade, "Upgrade");
+            Dim(p, new Color(0.02f, 0.01f, 0.05f, 0.6f));
+            UiKit.Txt(p, "Title", "WYBIERZ ULEPSZENIE", 72, Color.white, TextAnchor.MiddleCenter).Display()
+                .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f)
+                .rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 372f), new Vector2(1700f, 110f));
+            upSub = UiKit.Txt(p, "Sub", "", 28, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f);
+            upSub.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(1400f, 40f));
+            upCards = UiKit.Rect("Cards", p);
+            upCards.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -30f), new Vector2(1300f, 540f));
+            UiKit.Txt(p, "Hint", "Kliknij kartę albo naciśnij  1 / 2 / 3", 22, new Color(1f, 1f, 1f, 0.6f), TextAnchor.MiddleCenter, true)
+                .rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -350f), new Vector2(1000f, 32f));
+        }
+
+        public void ShowUpgrades(List<UpgradeDef> offer)
+        {
+            if (!built) return;
+            foreach (Transform c in upCards) Destroy(c.gameObject);
+            upTypes.Clear();
+            upAnims.Clear();
+            var gm = GameManager.I;
+            upSub.text = "Fala " + gm.Wave + " odparta!   Wybierz jedno ulepszenie";
+            float w = 370f, gap = 46f;
+            float x0 = -(offer.Count - 1) * (w + gap) * 0.5f;
+            for (int i = 0; i < offer.Count; i++) BuildUpgradeCard(offer[i], i, new Vector2(x0 + i * (w + gap), 0f), w);
+            upT = 0f;
+            Show(Panel.Upgrade);
+        }
+
+        public void HideUpgrades()
+        {
+            if (built && current == Panel.Upgrade) Show(Panel.None);
+        }
+
+        void BuildUpgradeCard(UpgradeDef d, int idx, Vector2 pos, float w)
+        {
+            var gm = GameManager.I;
+            int have = gm.Up.Level(d.type), next = have + 1;
+            var root = UiKit.Rect("Card_" + d.type, upCards);
+            root.Place(new Vector2(0.5f, 0.5f), pos, new Vector2(w, 530f));
+            var anim = UiKit.Rect("Anim", root);
+            anim.Stretch();
+            anim.Group();
+            upAnims.Add(anim);
+            upTypes.Add(d.type);
+
+            var glow = UiKit.Img(anim, "Glow", UiKit.Glow, new Color(d.color.r, d.color.g, d.color.b, 0f));
+            glow.rectTransform.Stretch(-80f);
+            var bg = UiKit.Img(anim, "Bg", UiKit.Rounded, new Color(0.055f, 0.04f, 0.075f, 0.95f), true);
+            bg.rectTransform.Stretch();
+            bg.raycastTarget = true;
+            UiKit.Img(anim, "Bg2", UiKit.Rounded, new Color(0.03f, 0.02f, 0.045f, 0.9f), true).rectTransform.Stretch(2f);
+            var band = UiKit.Img(anim, "Band", UiKit.VGrad, new Color(d.color.r, d.color.g, d.color.b, 0.3f));
+            band.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(w - 8f, 216f), new Vector2(0.5f, 0.5f));
+            band.rectTransform.localScale = new Vector3(1f, -1f, 1f);
+            var frame = UiKit.Img(anim, "Frame", UiKit.Frame, new Color(d.color.r, d.color.g, d.color.b, 0.5f), true);
+            frame.rectTransform.Stretch();
+
+            var icon = UiKit.Icon(anim, d.type, 128f, d.color);
+            icon.Place(new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(128f, 128f), new Vector2(0.5f, 0.5f));
+
+            var name = UiKit.Txt(anim, "Name", d.name, 30, Color.white, TextAnchor.MiddleCenter).Display();
+            name.Gradient(Color.white, Color.Lerp(d.color, Color.white, 0.45f)).Shadowed(2f, 0.7f);
+            name.horizontalOverflow = HorizontalWrapMode.Wrap;
+            name.verticalOverflow = VerticalWrapMode.Truncate;
+            name.resizeTextForBestFit = true;
+            name.resizeTextMinSize = 18;
+            name.resizeTextMaxSize = 30;
+            name.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -222f), new Vector2(w - 30f, 44f), new Vector2(0.5f, 0.5f));
+
+            // poziomy
+            float pip = 13f, pgap = 9f;
+            float px0 = -(d.max - 1) * (pip + pgap) * 0.5f;
+            for (int k = 1; k <= d.max; k++)
+            {
+                var c = k <= have ? UiKit.Gold : k == next ? d.color : new Color(1f, 1f, 1f, 0.15f);
+                var pp = UiKit.Img(anim, "Pip", UiKit.Rounded, c, true, 4f);
+                pp.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(px0 + (k - 1) * (pip + pgap), -262f), new Vector2(pip, pip), new Vector2(0.5f, 0.5f));
+                pp.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            }
+            UiKit.Txt(anim, "Lvl", have == 0 ? "NOWE" : "POZIOM " + next, 18, Color.Lerp(d.color, Color.white, 0.3f), TextAnchor.MiddleCenter).Display()
+                .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(w, 26f), new Vector2(0.5f, 0.5f));
+
+            var desc = UiKit.Txt(anim, "Desc", d.desc(next), 24, UiKit.Parchment, TextAnchor.UpperCenter, true);
+            desc.horizontalOverflow = HorizontalWrapMode.Wrap;
+            desc.lineSpacing = 1.12f;
+            desc.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -318f), new Vector2(w - 40f, 140f), new Vector2(0.5f, 1f));
+
+            var key = UiKit.KeyCap(anim, (idx + 1).ToString(), new Vector2(0f, 26f), new Vector2(0.5f, 0f), 42f, 22);
+            key.pivot = new Vector2(0.5f, 0f);
+            key.anchoredPosition = new Vector2(0f, 24f);
+
+            var btn = root.gameObject.AddComponent<Button>();
+            btn.targetGraphic = bg;
+            btn.transition = Selectable.Transition.None;
+            var t = d.type;
+            btn.onClick.AddListener(() => Pick(t));
+            var hover = root.gameObject.AddComponent<UIHover>();
+            hover.frame = frame;
+            hover.glow = glow;
+            hover.hoverScale = 1.06f;
+            hover.frameNormal = new Color(d.color.r, d.color.g, d.color.b, 0.5f);
+            hover.frameHover = Color.Lerp(d.color, Color.white, 0.3f);
+        }
+
+        void Pick(UpgradeType t)
+        {
+            var gm = GameManager.I;
+            if (gm && gm.ChoosingUpgrade && upT > 0.35f) gm.ChooseUpgrade(t);
+        }
+
+        void RebuildOwned(GameManager gm)
+        {
+            ownedVersion = gm.Up.Version;
+            foreach (Transform c in ownedRt) Destroy(c.gameObject);
+            float x = 0f;
+            foreach (var d in gm.Up.Owned())
+            {
+                var ic = UiKit.Icon(ownedRt, d.type, 46f, d.color);
+                ic.Place(new Vector2(0f, 1f), new Vector2(x, 0f), new Vector2(46f, 46f), new Vector2(0f, 1f));
+                if (d.max > 1)
+                {
+                    var lv = UiKit.Txt(ic, "Lv", gm.Up.Level(d.type).ToString(), 18, Color.white, TextAnchor.LowerRight)
+                        .Outlined(new Color(0f, 0f, 0f, 0.9f), 1.5f);
+                    lv.rectTransform.Stretch(-4f);
+                }
+                x += 56f;
+            }
+        }
+
         // ================================================================== logika paneli
 
         void Show(Panel p)
@@ -572,7 +751,6 @@ namespace WizardTower
                 kv.Value.blocksRaycasts = on;
             }
             if (p == Panel.Main) menuT = 0f;
-            if (bestMenu && GameManager.I) bestMenu.text = "REKORD:  " + GameManager.I.Best + " pkt";
         }
 
         void Open(Panel p)
@@ -583,7 +761,7 @@ namespace WizardTower
 
         void Back() => Show(back == Panel.HowTo || back == Panel.Settings ? Panel.Main : back);
 
-        bool IsPaused => current == Panel.Pause || ((current == Panel.Settings || current == Panel.HowTo) && back == Panel.Pause);
+        bool IsPaused => current == Panel.Pause || current == Panel.Upgrade || ((current == Panel.Settings || current == Panel.HowTo) && back == Panel.Pause);
 
         void OnPlay()
         {
@@ -626,10 +804,51 @@ namespace WizardTower
         void ToggleFullscreen()
         {
             fullscreen = !fullscreen;
-            Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
-            if (!fullscreen) Screen.SetResolution(1600, 900, FullScreenMode.Windowed);
             PlayerPrefs.SetInt("fullscreen", fullscreen ? 1 : 0);
+            ApplyScreen();
             UpdateToggleLabels();
+        }
+
+        void InitResolutions()
+        {
+            resList.Clear();
+            var seen = new HashSet<long>();
+            int sw = Display.main.systemWidth, sh = Display.main.systemHeight;
+            foreach (var r in Screen.resolutions)
+            {
+                if (r.width < 1280 || r.height < 720 || r.width > sw || r.height > sh) continue;
+                if (seen.Add(r.width * 100000L + r.height)) resList.Add(new Vector2Int(r.width, r.height));
+            }
+            if (seen.Add(sw * 100000L + sh)) resList.Add(new Vector2Int(sw, sh));
+            resList.Sort((a, b) => (a.x * a.y).CompareTo(b.x * b.y));
+            // domyslnie natywna rozdzielczosc monitora (na monitorze FHD = 1920x1080)
+            int w = PlayerPrefs.GetInt("res_w", sw), h = PlayerPrefs.GetInt("res_h", sh);
+            resIdx = resList.FindIndex(v => v.x == w && v.y == h);
+            if (resIdx < 0) resIdx = resList.Count - 1;
+        }
+
+        void CycleResolution()
+        {
+            if (resList.Count == 0) return;
+            resIdx = (resIdx + 1) % resList.Count;
+            PlayerPrefs.SetInt("res_w", resList[resIdx].x);
+            PlayerPrefs.SetInt("res_h", resList[resIdx].y);
+            ApplyScreen();
+            UpdateToggleLabels();
+        }
+
+        void ApplyScreen()
+        {
+            // w edytorze i przy automatycznych zrzutach (-screen-width) nie ruszamy okna
+            if (Application.isEditor || resList.Count == 0 || Platform.HasArg("-screen-width") || Platform.HasArg("-shots")) return;
+            var r = resList[resIdx];
+            if (fullscreen) Screen.SetResolution(r.x, r.y, FullScreenMode.FullScreenWindow);
+            else
+            {
+                int sw = Display.main.systemWidth, sh = Display.main.systemHeight;
+                float k = Mathf.Min(1f, Mathf.Min((sw - 120f) / r.x, (sh - 140f) / r.y));
+                Screen.SetResolution(Mathf.RoundToInt(r.x * k), Mathf.RoundToInt(r.y * k), FullScreenMode.Windowed);
+            }
         }
 
         void ToggleQuality()
@@ -654,13 +873,20 @@ namespace WizardTower
         void UpdateToggleLabels()
         {
             if (fsLabel) fsLabel.text = "Pełny ekran:  " + (fullscreen ? "TAK" : "NIE");
+            if (resLabel && resList.Count > 0)
+            {
+                var r = resList[resIdx];
+                resLabel.text = "Rozdzielczość:  " + r.x + " × " + r.y + (r.x == 1920 && r.y == 1080 ? "  (Full HD)" : "");
+            }
             if (qLabel) qLabel.text = "Jakość grafiki:  " + (highQuality ? "WYSOKA" : "NISKA (szybciej)");
         }
 
         void LoadSettings()
         {
             AudioListener.volume = PlayerPrefs.GetFloat("volume", 1f);
-            fullscreen = Screen.fullScreenMode != FullScreenMode.Windowed;
+            fullscreen = PlayerPrefs.GetInt("fullscreen", 1) == 1;
+            InitResolutions();
+            ApplyScreen();
             highQuality = PlayerPrefs.GetInt("quality_high", 1) == 1;
             ApplyQuality();
             UpdateToggleLabels();
@@ -677,6 +903,8 @@ namespace WizardTower
                 case "pause": Open(Panel.Pause); break;
                 case "resume": Resume(); break;
                 case "main": Show(Panel.Main); break;
+                case "upgrade": if (GameManager.I) GameManager.I.OfferUpgrades(); break;
+                case "pick": if (GameManager.I && upTypes.Count > 0) { upT = 1f; Pick(upTypes[0]); } break;
             }
         }
 
@@ -758,6 +986,26 @@ namespace WizardTower
                 else if (current == Panel.None && gm.State == GameState.Playing && !(player && player.Flying)) Open(Panel.Pause);
             }
 
+            if (kb != null && current == Panel.Upgrade && upT > 0.35f)
+            {
+                int k = kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ? 0
+                      : kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame ? 1
+                      : kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ? 2 : -1;
+                if (k >= 0 && k < upTypes.Count) Pick(upTypes[k]);
+            }
+            if (current == Panel.Upgrade)
+            {
+                upT += udt;
+                for (int i = 0; i < upAnims.Count; i++)
+                {
+                    if (!upAnims[i]) continue;
+                    float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((upT - 0.15f - i * 0.12f) / 0.35f));
+                    upAnims[i].localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, e);
+                    upAnims[i].anchoredPosition = new Vector2(0f, (1f - e) * -60f);
+                    upAnims[i].Group().alpha = e;
+                }
+            }
+
             bool paused = IsPaused;
             Time.timeScale = paused ? 0f : 1f;
             if (player) player.Paused = paused;
@@ -786,7 +1034,11 @@ namespace WizardTower
             {
                 menuT += udt;
                 float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((menuT - 0.2f) / 1.1f));
-                titleRt.anchoredPosition = new Vector2(140f - (1f - k) * 60f, -150f);
+                titleRt.anchoredPosition = new Vector2(TitleX, -110f + (1f - k) * 40f);
+                titleRt.Group().alpha = k;
+                float k2 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((menuT - 0.6f) / 0.9f));
+                menuCol.Group().alpha = k2;
+                menuCol.anchoredPosition = new Vector2(TitleX + 410f, -500f - (1f - k2) * 30f);
             }
 
             bool showHud = gm.State == GameState.Playing && !(player && player.Flying);
@@ -797,7 +1049,19 @@ namespace WizardTower
         void UpdateHud(GameManager gm, float udt)
         {
             float dt = Time.deltaTime;
-            float hp = gm.TowerHp / gm.maxTowerHp;
+            float hp = gm.TowerHp / gm.MaxHp;
+            if (ownedVersion != gm.Up.Version) RebuildOwned(gm);
+            var boss = gm.Boss;
+            bool bossOn = boss && !boss.IsDead && gm.State == GameState.Playing && current == Panel.None;
+            bossGroup.alpha = Mathf.MoveTowards(bossGroup.alpha, bossOn ? 1f : 0f, udt * 3f);
+            if (bossOn)
+            {
+                float bf = boss.HpFrac;
+                SetFill(bossFill, bf);
+                bossGhostV = bossGhostV > bf ? Mathf.MoveTowards(bossGhostV, bf, udt * 0.3f) : bf;
+                SetFill(bossGhost, bossGhostV);
+            }
+            else bossGhostV = 1f;
             float mana = gm.Mana / gm.maxMana;
 
             waveVal.text = Mathf.Max(1, gm.Wave).ToString();
@@ -810,9 +1074,8 @@ namespace WizardTower
             scoreVal.text = gm.Score.ToString();
             scorePop = Mathf.MoveTowards(scorePop, 0f, udt * 3f);
             scoreRt.localScale = Vector3.one * (1f + 0.22f * Mathf.Sin(scorePop * Mathf.PI * 0.5f));
-            bestVal.text = "Rekord " + Mathf.Max(gm.Best, gm.Score);
 
-            hpVal.text = Mathf.CeilToInt(gm.TowerHp) + " / " + Mathf.RoundToInt(gm.maxTowerHp);
+            hpVal.text = Mathf.CeilToInt(gm.TowerHp) + " / " + Mathf.RoundToInt(gm.MaxHp);
             manaVal.text = Mathf.FloorToInt(gm.Mana) + " / " + Mathf.RoundToInt(gm.maxMana);
             SetFill(hpFill, hp);
             SetFill(manaFill, mana);
@@ -890,23 +1153,53 @@ namespace WizardTower
                     var sp = cam.WorldToScreenPoint(wp);
                     if (sp.z < 0.5f) continue;
                     if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(markerRoot, sp, null, out var lp)) continue;
-                    if (n >= markers.Count)
-                    {
-                        var img = UiKit.Img(markerRoot, "M", UiKit.Tri, Color.red);
-                        img.rectTransform.anchorMin = img.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
-                        img.rectTransform.pivot = new Vector2(0.5f, 0f);
-                        img.Shadowed(1.5f, 0.6f);
-                        markers.Add(img);
-                    }
+                    if (n >= markers.Count) markers.Add(MakeMarker());
                     var m = markers[n++];
-                    m.gameObject.SetActive(true);
-                    float size = Mathf.Lerp(26f, 13f, Mathf.InverseLerp(8f, 45f, sp.z)) * (g.isBrute ? 1.35f : 1f);
-                    m.rectTransform.sizeDelta = new Vector2(size, size * 0.8f);
-                    m.rectTransform.anchoredPosition = lp + Vector2.up * Mathf.Abs(Mathf.Sin(Time.time * 4f + n)) * 5f;
-                    m.color = g.isBrute ? new Color(1f, 0.55f, 0.1f, 0.95f) : new Color(1f, 0.22f, 0.18f, 0.9f);
+                    m.root.gameObject.SetActive(true);
+                    float near = Mathf.InverseLerp(8f, 45f, sp.z);
+                    float size = Mathf.Lerp(26f, 13f, near) * (g.isBoss ? 1.8f : g.isBrute || g.isBomber ? 1.35f : 1f);
+                    m.tri.rectTransform.sizeDelta = new Vector2(size, size * 0.8f);
+                    float bob = Mathf.Abs(Mathf.Sin(Time.time * (g.isBomber ? 9f : 4f) + n)) * 5f;
+                    m.root.anchoredPosition = lp;
+                    m.tri.rectTransform.anchoredPosition = new Vector2(0f, 10f + bob);
+                    m.tri.color = g.isBomber ? new Color(1f, 0.88f, 0.1f, 0.95f)
+                        : g.isBoss ? new Color(1f, 0.2f, 0.5f, 1f)
+                        : g.isBrute ? new Color(1f, 0.55f, 0.1f, 0.95f) : new Color(1f, 0.22f, 0.18f, 0.9f);
+                    float hpf = g.HpFrac;
+                    bool showBar = hpf < 0.999f && !g.isBoss;
+                    m.barBg.gameObject.SetActive(showBar);
+                    if (showBar)
+                    {
+                        float bw = Mathf.Lerp(46f, 28f, near) * (g.isBrute ? 1.3f : 1f);
+                        m.barBg.rectTransform.sizeDelta = new Vector2(bw, 6f);
+                        m.bar.rectTransform.anchorMax = new Vector2(hpf, 1f);
+                        m.bar.color = g.IsSlowed ? new Color(0.5f, 0.85f, 1f) : g.IsBurning ? new Color(1f, 0.55f, 0.1f) : new Color(1f, 0.25f, 0.2f);
+                    }
                 }
             }
-            for (int i = n; i < markers.Count; i++) markers[i].gameObject.SetActive(false);
+            for (int i = n; i < markers.Count; i++) markers[i].root.gameObject.SetActive(false);
+        }
+
+        Marker MakeMarker()
+        {
+            var m = new Marker();
+            m.root = UiKit.Rect("M", markerRoot);
+            m.root.anchorMin = m.root.anchorMax = new Vector2(0.5f, 0.5f);
+            m.root.sizeDelta = Vector2.zero;
+            m.tri = UiKit.Img(m.root, "Tri", UiKit.Tri, Color.red);
+            m.tri.rectTransform.anchorMin = m.tri.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            m.tri.rectTransform.pivot = new Vector2(0.5f, 0f);
+            m.tri.Shadowed(1.5f, 0.6f);
+            m.barBg = UiKit.Img(m.root, "BarBg", null, new Color(0f, 0f, 0f, 0.7f));
+            m.barBg.rectTransform.anchorMin = m.barBg.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            m.barBg.rectTransform.pivot = new Vector2(0.5f, 0f);
+            m.barBg.rectTransform.anchoredPosition = Vector2.zero;
+            m.bar = UiKit.Img(m.barBg.transform, "Bar", null, Color.red);
+            m.bar.rectTransform.anchorMin = Vector2.zero;
+            m.bar.rectTransform.anchorMax = Vector2.one;
+            m.bar.rectTransform.offsetMin = new Vector2(1f, 1f);
+            m.bar.rectTransform.offsetMax = new Vector2(-1f, -1f);
+            return m;
         }
 
         void UpdateSlot(PotionSlot s)

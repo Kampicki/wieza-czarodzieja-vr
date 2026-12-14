@@ -19,6 +19,12 @@ namespace WizardTower
         public Transform towerCenter;
         public Transform[] hands;
 
+        [Header("Efekty (ulepszenia, bomby)")]
+        public Fireball fireballPrefab;
+        public Explosion explosionPrefab;
+        public Material fxMaterial;
+        public GameObject burnFxPrefab;
+
         [Header("Balans")]
         public float maxTowerHp = 100f;
         public float maxMana = 100f;
@@ -34,6 +40,12 @@ namespace WizardTower
         public int AliveGoblins { get { int n = 0; foreach (var g in Goblins) if (g && !g.IsDead) n++; return n; } }
         public GameState State { get; private set; } = GameState.Menu;
 
+        public float MaxHp => maxTowerHp + Up.ExtraHp;
+        public readonly Upgrades Up = new Upgrades();
+        public bool ChoosingUpgrade { get; private set; }
+        public List<UpgradeDef> Offer { get; private set; } = new List<UpgradeDef>();
+        public Goblin Boss { get; private set; }
+
         public readonly List<Goblin> Goblins = new List<Goblin>();
 
         void Awake()
@@ -42,24 +54,21 @@ namespace WizardTower
             Best = PlayerPrefs.GetInt("wieza_best", 0);
             TowerHp = maxTowerHp;
             Mana = maxMana;
+            if (!GetComponent<UpgradeEffects>()) gameObject.AddComponent<UpgradeEffects>();
         }
 
         void Start()
         {
-            var amb = gameObject.AddComponent<AudioSource>();
-            amb.clip = Sfx.Get(Sfx.Id.WindLoop);
-            amb.loop = true;
-            amb.volume = 0.18f;
-            amb.spatialBlend = 0f;
-            amb.Play();
+            Music.Ensure(gameObject);
+            Music.Play(Music.Track.Menu);
             if (hud) hud.ShowMenu();
         }
 
         void Update()
         {
-            if (State == GameState.Playing) PlayTime += Time.deltaTime;
+            if (State == GameState.Playing && !ChoosingUpgrade) PlayTime += Time.deltaTime;
             if (State == GameState.Playing)
-                Mana = Mathf.Min(maxMana, Mana + manaRegen * Time.deltaTime);
+                Mana = Mathf.Min(maxMana, Mana + manaRegen * Up.ManaRegenMul * Time.deltaTime);
             else
                 Mana = maxMana;
         }
@@ -79,15 +88,20 @@ namespace WizardTower
             if (State == GameState.Playing) return;
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
+            Up.Reset();
+            UpgradeOrb.HideAll();
+            ChoosingUpgrade = false;
+            Boss = null;
             Score = 0;
             Wave = 0;
             Kills = 0;
             PlayTime = 0f;
-            TowerHp = maxTowerHp;
+            TowerHp = MaxHp;
             Mana = maxMana;
             State = GameState.Playing;
             if (startOrb) startOrb.Hide();
-            Sfx.Play(Sfx.Id.Start, Pos(), 0.9f, 1f, 0f);
+            Sfx.Play(Sfx.Id.Start, Pos(), 0.8f, 1f, 0f);
+            Music.Play(Music.Track.Battle);
             if (hud) hud.ShowPlaying();
             if (screen) screen.OnGameStarted();
             Msg("Broń wieży!", "Gobliny nadchodzą...", 3f);
@@ -98,7 +112,9 @@ namespace WizardTower
         {
             Wave = wave;
             Sfx.Play(Sfx.Id.WaveStart, Pos() + Vector3.forward * 30f, 0.8f, 1f, 0.3f);
-            Msg("Fala " + wave, wave % 3 == 0 ? "Uwaga, brutale!" : "", 2.5f);
+            Sfx.Play(Sfx.Id.WarCry, (towerCenter ? towerCenter.position : Vector3.zero) + Vector3.forward * 40f, 0.9f, 1f, 0.8f);
+            string sub = wave % 5 == 0 ? "Nadciąga Wódz Ogrów!" : wave % 3 == 0 ? "Uwaga, brutale!" : wave == 2 ? "Uwaga na bombowców!" : "";
+            Msg("Fala " + wave, sub, 2.5f);
         }
 
         public void OnWaveCleared(int wave)
@@ -106,13 +122,67 @@ namespace WizardTower
             int bonus = 25 * wave;
             Score += bonus;
             Sfx.Play(Sfx.Id.WaveClear, Pos(), 0.8f, 1f, 0f);
-            Msg("Fala odparta!", "+" + bonus + " pkt", 2.5f);
+            Msg("Fala odparta!", "+" + bonus + " pkt", 2f);
         }
+
+        // ---------------------------------------------------------------- ulepszenia
+
+        public void OfferUpgrades()
+        {
+            if (State != GameState.Playing) return;
+            Offer = Up.Roll(3);
+            if (Offer.Count == 0) return;
+            ChoosingUpgrade = true;
+            Sfx.Play(Sfx.Id.UpgradeShow, Pos(), 0.8f, 1f, 0f);
+            if (Platform.IsVR)
+            {
+                var cam = Camera.main;
+                Vector3 c = cam ? cam.transform.position + Vector3.down * 0.35f : Vector3.up * 10f;
+                UpgradeOrb.ShowChoices(Offer, c, cam ? cam.transform.forward : Vector3.forward);
+                if (hud) hud.Message("Wybierz ulepszenie", "Dotknij kuli albo traf ją", 30f);
+            }
+            if (screen) screen.ShowUpgrades(Offer);
+        }
+
+        public void ChooseUpgrade(UpgradeType t)
+        {
+            if (!ChoosingUpgrade) return;
+            ChoosingUpgrade = false;
+            Up.Add(t);
+            if (t == UpgradeType.Walls) TowerHp = Mathf.Min(MaxHp, TowerHp + 25f);
+            UpgradeOrb.HideAll();
+            var d = Upgrades.Def(t);
+            Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.9f, 1f, 0f);
+            if (screen) screen.HideUpgrades();
+            Msg(d.name, d.max > 1 ? "Poziom " + Up.Level(t) + " / " + d.max : "", 2f);
+        }
+
+        // ---------------------------------------------------------------- boss
+
+        public void OnBossSpawned(Goblin g)
+        {
+            Boss = g;
+            Music.Play(Music.Track.Boss);
+            Sfx.Play(Sfx.Id.WarCry, g.transform.position, 1f, 0.6f, 0.5f);
+            Msg("WÓDZ OGRÓW!", "Pokonaj go, zanim zburzy wieżę", 3f);
+        }
+
+        public void OnBossKilled(Goblin g)
+        {
+            if (Boss != g) return;
+            Boss = null;
+            Score += 200;
+            Music.Play(Music.Track.Battle);
+            Msg("Wódz pokonany!", "+200 pkt", 2.5f);
+        }
+
+        // ---------------------------------------------------------------- punkty i obrazenia
 
         public void AddKill(int points, Vector3 at)
         {
             Kills++;
             Score += points;
+            if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
             if (screen) screen.HitMarker(false);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + points, new Color(1f, 0.85f, 0.3f), 0.55f);
         }
@@ -125,11 +195,17 @@ namespace WizardTower
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!", new Color(1f, 0.4f, 0.9f), 1.1f);
         }
 
+        public void Crit(Vector3 at)
+        {
+            if (screen) screen.HitMarker(true);
+            if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 2.2f, "KRYTYK!", new Color(1f, 0.9f, 0.3f), 0.8f);
+        }
+
         public void DamageTower(float dmg, Vector3 at)
         {
             if (State != GameState.Playing) return;
             TowerHp = Mathf.Max(0f, TowerHp - dmg);
-            Sfx.Play(Sfx.Id.TowerHit, at, 0.8f);
+            Sfx.Play(Sfx.Id.TowerHit, at, 0.9f);
             if (hud) hud.FlashDamage();
             if (screen) screen.FlashDamage();
             Haptics.Pulse(0.25f, 0.08f);
@@ -140,7 +216,7 @@ namespace WizardTower
         {
             if (kind == Potion.Kind.Health)
             {
-                TowerHp = Mathf.Min(maxTowerHp, TowerHp + amount);
+                TowerHp = Mathf.Min(MaxHp, TowerHp + amount);
                 Msg("Wieża uleczona!", "+" + Mathf.RoundToInt(amount) + " HP", 1.5f);
             }
             else
@@ -153,6 +229,8 @@ namespace WizardTower
         void GameOver()
         {
             State = GameState.GameOver;
+            ChoosingUpgrade = false;
+            UpgradeOrb.HideAll();
             spawner.Stop();
             foreach (var g in Goblins) if (g) g.Celebrate();
             bool record = Score > Best;
@@ -162,7 +240,8 @@ namespace WizardTower
                 PlayerPrefs.SetInt("wieza_best", Best);
                 PlayerPrefs.Save();
             }
-            Sfx.Play(Sfx.Id.GameOver, Pos(), 1f, 1f, 0f);
+            Music.Play(Music.Track.None);
+            Sfx.Play(Sfx.Id.GameOver, Pos(), 1f, 0.8f, 0f);
             if (hud) hud.ShowGameOver(record);
             if (screen) screen.ShowGameOver(record);
             if (Platform.IsVR) StartCoroutine(ShowOrbLater());
@@ -186,9 +265,14 @@ namespace WizardTower
             spawner.Stop();
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
+            UpgradeOrb.HideAll();
+            ChoosingUpgrade = false;
+            Boss = null;
+            Up.Reset();
             State = GameState.Menu;
             TowerHp = maxTowerHp;
             Mana = maxMana;
+            Music.Play(Music.Track.Menu);
             if (hud) hud.ShowMenu();
             if (startOrb && Platform.IsVR) startOrb.Show();
         }

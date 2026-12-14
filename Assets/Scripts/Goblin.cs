@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace WizardTower
@@ -15,6 +16,11 @@ namespace WizardTower
         public float attackInterval = 1.3f;
         public int points = 10;
         public bool isBrute;
+        public bool isBoss;
+        public bool isBomber;
+        public float bombDamage = 12f;
+        public float bombRadius = 3.6f;
+        public Light fuseLight;
 
         [Header("Efekty")]
         public GameObject poofPrefab;
@@ -29,6 +35,9 @@ namespace WizardTower
         Quaternion qBody, qHead, qArmL, qArmR, qLegL, qLegR;
         Vector3 pBody, pHead;
 
+        float maxHpScaled = 1f, slowT, slowAmt, burnT, burnDps, fuseT = -1f;
+        int tint = -1;
+        GameObject burnFx;
         float hp, phase, attackTimer, swingT = -1f, hitFlash, stopR, speedMul = 1f, cheerT;
         bool swingHitDone;
         Vector3 center, knock;
@@ -37,6 +46,9 @@ namespace WizardTower
         bool registered;
 
         public bool IsDead => state == S.Dead;
+        public float HpFrac => Mathf.Clamp01(hp / maxHpScaled);
+        public bool IsBurning => burnT > 0f;
+        public bool IsSlowed => slowT > 0f;
         public Vector3 AimPoint => transform.position + Vector3.up * 0.7f * transform.lossyScale.y;
 
         void Awake()
@@ -53,6 +65,7 @@ namespace WizardTower
             rends = GetComponentsInChildren<Renderer>();
             mpb = new MaterialPropertyBlock();
             hp = maxHp;
+            maxHpScaled = maxHp;
             phase = Random.value * 10f;
         }
 
@@ -63,8 +76,10 @@ namespace WizardTower
             return null;
         }
 
-        public void Init(Vector3 towerCenter, float stopRadius, float speedMultiplier)
+        public void Init(Vector3 towerCenter, float stopRadius, float speedMultiplier, float hpMul = 1f)
         {
+            hp = maxHp * hpMul;
+            maxHpScaled = hp;
             center = towerCenter;
             stopR = stopRadius;
             speedMul = speedMultiplier;
@@ -88,6 +103,17 @@ namespace WizardTower
             float dt = Time.deltaTime;
             if (state == S.Dead) return;
 
+            // statusy z ulepszen: spowolnienie i podpalenie
+            float slowMul = 1f;
+            if (slowT > 0f) { slowT -= dt; slowMul = 1f - slowAmt; }
+            if (burnT > 0f)
+            {
+                burnT -= dt;
+                hp -= burnDps * dt;
+                if (hp <= 0f) { Die(transform.position); return; }
+                if (burnT <= 0f) StopBurn();
+            }
+
             Vector3 pos = transform.position;
             Vector3 to = center - pos; to.y = 0f;
             float dist = to.magnitude;
@@ -96,7 +122,7 @@ namespace WizardTower
             {
                 case S.Walk:
                 {
-                    float sp = speed * speedMul;
+                    float sp = speed * speedMul * slowMul;
                     if (dist <= stopR)
                     {
                         state = S.Attack;
@@ -110,8 +136,19 @@ namespace WizardTower
                 }
                 case S.Attack:
                 {
+                    if (isBomber)
+                    {
+                        // lont: trzesie sie i miga, po chwili wybuch pod murem
+                        if (fuseT < 0f) { fuseT = 0f; Sfx.Play(Sfx.Id.Fizzle, transform.position, 1f, 0.7f); }
+                        fuseT += dt;
+                        AnimateWalk(0.4f);
+                        phase += dt * 30f;
+                        if (fuseLight) fuseLight.intensity = Mathf.Repeat(fuseT * 8f, 1f) < 0.5f ? 6f : 1f;
+                        if (fuseT >= 0.9f) { Detonate(); return; }
+                        break;
+                    }
                     AnimateWalk(0f);
-                    attackTimer -= dt;
+                    attackTimer -= dt * slowMul;
                     if (attackTimer <= 0f && swingT < 0f)
                     {
                         swingT = 0f;
@@ -145,11 +182,8 @@ namespace WizardTower
                 transform.rotation = Quaternion.Slerp(transform.rotation, look, dt * 6f);
             }
 
-            if (hitFlash > 0f)
-            {
-                hitFlash -= dt;
-                if (hitFlash <= 0f) SetFlash(false);
-            }
+            if (hitFlash > 0f) hitFlash -= dt;
+            UpdateTint();
         }
 
         void AnimateWalk(float amount)
@@ -206,25 +240,90 @@ namespace WizardTower
             flat.y = 0f;
             Vector3 target = c + flat.normalized * 4.75f + Vector3.up * Random.Range(1.5f, 6.5f);
             if (rockMesh && rockMaterial)
-                ThrownRock.Throw(rockMesh, rockMaterial, hand, target, isBrute ? 0.3f : 0.18f, damage, poofPrefab);
+                ThrownRock.Throw(rockMesh, rockMaterial, hand, target, isBoss ? 0.6f : isBrute ? 0.3f : 0.18f, damage, poofPrefab);
             else
                 gm.DamageTower(damage, target);
-            Sfx.Play(Sfx.Id.Swing, hand, 0.6f, isBrute ? 0.7f : 1.1f);
+            Sfx.Play(Sfx.Id.Swing, hand, 0.8f, isBoss ? 0.5f : isBrute ? 0.7f : 1.1f);
         }
 
-        void SetFlash(bool on)
+        void UpdateTint()
         {
+            int want = hitFlash > 0f ? 1 : slowT > 0f ? 2 : burnT > 0f && Mathf.Repeat(Time.time * 5f, 1f) < 0.45f ? 3 : 0;
+            if (want == tint) return;
+            tint = want;
+            var c = want == 1 ? new Color(1f, 0.95f, 0.85f) : want == 2 ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.45f, 0.12f);
             foreach (var r in rends)
             {
                 if (!r) continue;
-                if (on)
-                {
-                    r.GetPropertyBlock(mpb);
-                    mpb.SetColor("_BaseColor", new Color(1f, 0.95f, 0.85f));
-                    r.SetPropertyBlock(mpb);
-                }
-                else r.SetPropertyBlock(null);
+                if (want == 0) { r.SetPropertyBlock(null); continue; }
+                r.GetPropertyBlock(mpb);
+                mpb.SetColor("_BaseColor", c);
+                r.SetPropertyBlock(mpb);
             }
+        }
+
+        public void Ignite(float dps, float duration)
+        {
+            if (state == S.Dead || dps <= 0f) return;
+            burnDps = Mathf.Max(burnDps, dps);
+            burnT = Mathf.Max(burnT, duration);
+            var gm = GameManager.I;
+            if (!burnFx && gm && gm.burnFxPrefab)
+            {
+                burnFx = Instantiate(gm.burnFxPrefab, transform);
+                burnFx.transform.localPosition = Vector3.up * 0.75f;
+                burnFx.transform.localScale = Vector3.one * 2.2f;
+            }
+        }
+
+        void StopBurn()
+        {
+            burnT = 0f;
+            burnDps = 0f;
+            if (burnFx) Destroy(burnFx);
+        }
+
+        public void Chill(float amount, float duration)
+        {
+            if (state == S.Dead || amount <= 0f) return;
+            slowAmt = Mathf.Max(isBoss ? amount * 0.5f : amount, slowT > 0f ? slowAmt : 0f);
+            slowT = Mathf.Max(slowT, duration);
+        }
+
+        /// <summary>Bombowiec doszedl pod mur.</summary>
+        void Detonate()
+        {
+            Vector3 p = transform.position + Vector3.up * 0.8f;
+            BombFx(p, 1.5f);
+            if (GameManager.I) GameManager.I.DamageTower(bombDamage, p);
+            Unregister();
+            Destroy(gameObject);
+        }
+
+        /// <summary>Bombowiec zabity w polu - jego beczka rani gobliny dookola.</summary>
+        void BombBlast(Vector3 p)
+        {
+            BombFx(p, 1.6f);
+            var set = new HashSet<Goblin> { this };
+            int kills = 0;
+            foreach (var c in Physics.OverlapSphere(p, bombRadius, ~0, QueryTriggerInteraction.Ignore))
+            {
+                var g = c.GetComponentInParent<Goblin>();
+                if (g && set.Add(g) && g.Hit(4f, p)) kills++;
+            }
+            if (kills >= 2 && GameManager.I) GameManager.I.AddCombo(kills, p);
+        }
+
+        static void BombFx(Vector3 p, float size)
+        {
+            var gm = GameManager.I;
+            if (gm && gm.explosionPrefab)
+            {
+                var ex = Instantiate(gm.explosionPrefab, p, Quaternion.identity);
+                ex.Setup(size);
+            }
+            Sfx.Play(Sfx.Id.BigExplosion, p, 1f, 1f);
+            Haptics.Pulse(0.5f, 0.15f);
         }
 
         /// <returns>true jesli goblin zginal od tego trafienia</returns>
@@ -233,15 +332,15 @@ namespace WizardTower
             if (state == S.Dead) return false;
             hp -= dmg;
             hitFlash = 0.12f;
-            SetFlash(true);
+            UpdateTint();
             Vector3 away = transform.position - from; away.y = 0f;
-            knock = away.normalized * (isBrute ? 1.5f : 4f);
+            knock = away.normalized * (isBoss ? 0.25f : isBrute ? 1.5f : 4f);
             if (hp <= 0f)
             {
                 Die(from);
                 return true;
             }
-            Sfx.Play(Sfx.Id.GoblinHit, transform.position, 0.8f, isBrute ? 0.6f : 1f);
+            Sfx.Play(isBrute ? Sfx.Id.BruteDie : Sfx.Id.GoblinHit, transform.position, isBrute ? 0.6f : 0.8f, isBoss ? 0.55f : isBrute ? 1.2f : 1f);
             return false;
         }
 
@@ -250,17 +349,23 @@ namespace WizardTower
             state = S.Dead;
             Unregister();
             if (GameManager.I) GameManager.I.AddKill(points, transform.position);
-            Sfx.Play(Sfx.Id.GoblinDie, transform.position, 0.9f, isBrute ? 0.6f : 1f);
-            SetFlash(false);
+            if (isBoss && GameManager.I) GameManager.I.OnBossKilled(this);
+            Sfx.Play(isBrute ? Sfx.Id.BruteDie : Sfx.Id.GoblinDie, transform.position, 1f, isBoss ? 0.6f : 1f);
+            StopBurn();
+            slowT = 0f;
+            hitFlash = 0f;
+            UpdateTint();
+            if (fuseLight) fuseLight.enabled = false;
+            if (isBomber) BombBlast(transform.position + Vector3.up * 0.7f);
 
             var rb = GetComponent<Rigidbody>();
             if (!rb) rb = gameObject.AddComponent<Rigidbody>();
             rb.isKinematic = false;
             rb.useGravity = true;
-            rb.mass = isBrute ? 3f : 1f;
+            rb.mass = isBoss ? 20f : isBrute ? 3f : 1f;
             Vector3 dir = transform.position - from; dir.y = 0f;
             dir = dir.sqrMagnitude < 0.01f ? -transform.forward : dir.normalized;
-            rb.linearVelocity = dir * Random.Range(4f, 7f) + Vector3.up * Random.Range(5f, 8f);
+            rb.linearVelocity = isBoss ? dir * 2f + Vector3.up * 4f : dir * Random.Range(4f, 7f) + Vector3.up * Random.Range(5f, 8f);
             rb.angularVelocity = Random.insideUnitSphere * 10f;
             StartCoroutine(VanishLater());
         }

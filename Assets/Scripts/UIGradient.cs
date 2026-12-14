@@ -26,7 +26,8 @@ namespace WizardTower
             {
                 var v = verts[i];
                 var c = Color.Lerp(bottom, top, (v.position.y - min) / h);
-                c.a *= v.color.a / 255f;
+                Color vc = v.color;
+                c.r *= vc.r; c.g *= vc.g; c.b *= vc.b; c.a *= vc.a;
                 v.color = c;
                 verts[i] = v;
             }

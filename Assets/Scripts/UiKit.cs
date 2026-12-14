@@ -11,6 +11,169 @@ namespace WizardTower
     public static class UiKit
     {
         public static Font Font, FontLight;
+        /// <summary>Cinzel - naglowki i przyciski. Cinzel Decorative - tytul gry.</summary>
+        public static Font FontDisplay, FontTitle;
+
+        public static Text Display(this Text t) { if (FontDisplay) t.font = FontDisplay; return t; }
+        public static Text TitleFont(this Text t) { if (FontTitle) t.font = FontTitle; return t; }
+
+        // ------------------------------------------------------------------ ikony (wielokaty rasteryzowane w kodzie)
+
+        static readonly System.Collections.Generic.Dictionary<string, Sprite> polyCache = new System.Collections.Generic.Dictionary<string, Sprite>();
+
+        /// <summary>Wypelniony wielokat w przestrzeni 0..128 (y w gore), wygladzony 3x3 probkami.</summary>
+        public static Sprite Poly(string key, Vector2[] pts)
+        {
+            if (polyCache.TryGetValue(key, out var sp) && sp) return sp;
+            sp = Make("Poly_" + key, 128, 128, (x, y) =>
+            {
+                int inside = 0;
+                for (int sy = 0; sy < 3; sy++)
+                for (int sx = 0; sx < 3; sx++)
+                {
+                    float px = x - 0.5f + (sx + 0.5f) / 3f, py = y - 0.5f + (sy + 0.5f) / 3f;
+                    bool c = false;
+                    for (int i = 0, j = pts.Length - 1; i < pts.Length; j = i++)
+                        if ((pts[i].y > py) != (pts[j].y > py) &&
+                            px < (pts[j].x - pts[i].x) * (py - pts[i].y) / (pts[j].y - pts[i].y) + pts[i].x) c = !c;
+                    if (c) inside++;
+                }
+                return inside / 9f;
+            }, 0);
+            polyCache[key] = sp;
+            return sp;
+        }
+
+        static Vector2[] Star(int points, float r1, float r2, float rot = 90f)
+        {
+            var p = new Vector2[points * 2];
+            for (int i = 0; i < p.Length; i++)
+            {
+                float a = (rot + i * 180f / points) * Mathf.Deg2Rad;
+                float r = i % 2 == 0 ? r1 : r2;
+                p[i] = new Vector2(64f + Mathf.Cos(a) * r, 64f + Mathf.Sin(a) * r);
+            }
+            return p;
+        }
+
+        static Vector2[] Drop()
+        {
+            var list = new System.Collections.Generic.List<Vector2> { new Vector2(64f, 124f) };
+            for (int i = 0; i <= 24; i++)
+            {
+                float a = Mathf.Lerp(30f, -210f, i / 24f) * Mathf.Deg2Rad;
+                list.Add(new Vector2(64f + Mathf.Cos(a) * 42f, 50f + Mathf.Sin(a) * 42f));
+            }
+            return list.ToArray();
+        }
+
+        static readonly Vector2[] FlamePts =
+        {
+            new Vector2(64, 124), new Vector2(74, 104), new Vector2(92, 84), new Vector2(104, 60), new Vector2(100, 34),
+            new Vector2(86, 14), new Vector2(64, 4), new Vector2(42, 14), new Vector2(28, 34), new Vector2(24, 58),
+            new Vector2(36, 80), new Vector2(46, 70), new Vector2(50, 96)
+        };
+        static readonly Vector2[] BoltPts =
+        {
+            new Vector2(74, 124), new Vector2(28, 58), new Vector2(58, 58), new Vector2(42, 4),
+            new Vector2(100, 74), new Vector2(68, 74), new Vector2(90, 124)
+        };
+        static readonly Vector2[] ShieldPts =
+        {
+            new Vector2(16, 112), new Vector2(64, 124), new Vector2(112, 112), new Vector2(108, 60),
+            new Vector2(92, 30), new Vector2(64, 6), new Vector2(36, 30), new Vector2(20, 60)
+        };
+        static readonly Vector2[] ChevronPts =
+        {
+            new Vector2(64, 116), new Vector2(108, 76), new Vector2(92, 60), new Vector2(64, 86), new Vector2(36, 60), new Vector2(20, 76)
+        };
+
+        /// <summary>Ikona ulepszenia zlozona z prostych ksztaltow.</summary>
+        public static RectTransform Icon(Transform parent, UpgradeType t, float size, Color col)
+        {
+            var root = Rect("Icon_" + t, parent);
+            root.sizeDelta = new Vector2(size, size);
+            var halo = Img(root, "Halo", Glow, new Color(col.r, col.g, col.b, 0.55f));
+            halo.rectTransform.Stretch(-size * 0.35f);
+            var disc = Img(root, "Disc", Circle, new Color(0.05f, 0.04f, 0.07f, 0.9f));
+            disc.rectTransform.Stretch();
+            var ring = Img(root, "Ring", Ring, new Color(col.r, col.g, col.b, 0.9f));
+            ring.rectTransform.Stretch(-2f);
+            Color light = Color.Lerp(col, Color.white, 0.35f);
+
+            Image Shape(Sprite s, float scale, Vector2 off, Color c, float rot = 0f)
+            {
+                var im = Img(root, "S", s, Color.white);
+                im.rectTransform.Place(new Vector2(0.5f, 0.5f), off * size, Vector2.one * size * scale);
+                im.rectTransform.localRotation = Quaternion.Euler(0f, 0f, rot);
+                im.Gradient(Color.Lerp(c, Color.white, 0.3f), c * 0.85f);
+                return im;
+            }
+            Text Glyph(string g, float scale, Vector2 off, Color c)
+            {
+                var tx = Txt(root, "G", g, Mathf.RoundToInt(size * scale), c, TextAnchor.MiddleCenter);
+                tx.rectTransform.Place(new Vector2(0.5f, 0.5f), off * size, Vector2.one * size);
+                return tx;
+            }
+
+            switch (t)
+            {
+                case UpgradeType.Damage: Shape(Poly("spark", Star(4, 60f, 15f)), 0.7f, Vector2.zero, light); break;
+                case UpgradeType.Radius: Shape(Poly("burst", Star(8, 60f, 28f, 0f)), 0.68f, Vector2.zero, light); break;
+                case UpgradeType.ChargeSpeed:
+                    Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, 0.1f), light);
+                    Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, -0.12f), col);
+                    break;
+                case UpgradeType.ManaCost:
+                    Shape(Poly("drop", Drop()), 0.6f, Vector2.zero, light);
+                    Glyph("%", 0.28f, new Vector2(0f, -0.07f), new Color(0.05f, 0.08f, 0.2f));
+                    break;
+                case UpgradeType.ManaRegen:
+                    Shape(Poly("drop", Drop()), 0.6f, Vector2.zero, light);
+                    Glyph("↑", 0.3f, new Vector2(0f, -0.07f), new Color(0.05f, 0.08f, 0.2f));
+                    break;
+                case UpgradeType.Walls: Shape(Poly("shield", ShieldPts), 0.58f, Vector2.zero, light); break;
+                case UpgradeType.Multishot:
+                    for (int i = -1; i <= 1; i++)
+                        Shape(Circle, 0.2f, new Vector2(i * 0.2f, 0.12f - Mathf.Abs(i) * 0.12f), i == 0 ? light : col);
+                    break;
+                case UpgradeType.Chain: Shape(Poly("bolt", BoltPts), 0.62f, Vector2.zero, light); break;
+                case UpgradeType.Burn:
+                    Shape(Poly("flame", FlamePts), 0.62f, Vector2.zero, col);
+                    Shape(Poly("flame", FlamePts), 0.32f, new Vector2(0f, -0.1f), new Color(1f, 0.85f, 0.4f));
+                    break;
+                case UpgradeType.Frost:
+                    for (int i = 0; i < 3; i++) Shape(Rounded, 0.09f, Vector2.zero, light, i * 60f).rectTransform.sizeDelta = new Vector2(size * 0.08f, size * 0.62f);
+                    Shape(Circle, 0.16f, Vector2.zero, Color.white);
+                    break;
+                case UpgradeType.Meteor:
+                    var tail = Shape(HGrad, 0.5f, new Vector2(-0.12f, 0.12f), col, -45f + 180f);
+                    tail.rectTransform.sizeDelta = new Vector2(size * 0.55f, size * 0.2f);
+                    Shape(Circle, 0.3f, new Vector2(0.1f, -0.1f), light);
+                    break;
+                case UpgradeType.Crit:
+                    Shape(Ring, 0.5f, Vector2.zero, light);
+                    for (int i = 0; i < 4; i++)
+                    {
+                        var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
+                        var tick = Shape(null, 0.1f, (Vector2)(d * 0.25f), light, i * 90f);
+                        tick.rectTransform.sizeDelta = new Vector2(size * 0.05f, size * 0.16f);
+                    }
+                    Shape(Circle, 0.08f, Vector2.zero, Color.white);
+                    break;
+                case UpgradeType.Leech: Glyph("♥", 0.55f, new Vector2(0f, -0.02f), light); break;
+                case UpgradeType.Potions:
+                    Shape(Rounded, 0.16f, new Vector2(0f, 0.2f), new Color(0.85f, 0.95f, 1f));
+                    Shape(Circle, 0.46f, new Vector2(0f, -0.06f), light);
+                    break;
+                case UpgradeType.Spirit:
+                    Shape(Poly("flame", FlamePts), 0.64f, Vector2.zero, light);
+                    Shape(Circle, 0.08f, new Vector2(-0.08f, -0.06f), new Color(0.15f, 0.05f, 0f));
+                    Shape(Circle, 0.08f, new Vector2(0.08f, -0.06f), new Color(0.15f, 0.05f, 0f));
+                    break;
+            }
+            return root;
+        }
 
         static Sprite tri, rounded, roundedSmall, frame, circle, ring, glow, vignette, hgrad, vgrad;
 
@@ -198,7 +361,7 @@ namespace WizardTower
             var frameImg = Img(root, "Frame", Frame, new Color(1f, 0.85f, 0.5f, 0.35f), true);
             frameImg.rectTransform.Stretch();
 
-            var txt = Txt(root, "Label", label, fontSize, Parchment, TextAnchor.MiddleCenter);
+            var txt = Txt(root, "Label", label, fontSize, Parchment, TextAnchor.MiddleCenter).Display();
             txt.rectTransform.Stretch();
             if (!primary) txt.Shadowed(2f, 0.5f);
 
@@ -222,6 +385,55 @@ namespace WizardTower
             return btn;
         }
 
+        /// <summary>
+        /// Pozycja menu glownego: sam napis (Cinzel), po najechaniu przesuwa sie w prawo,
+        /// pojawia sie rombik i zlota linia pod spodem.
+        /// </summary>
+        public static Button MakeMenuItem(Transform parent, string label, UnityAction onClick, int fontSize, bool primary = false)
+        {
+            var root = Rect("Menu_" + label, parent);
+            root.sizeDelta = new Vector2(560f, fontSize * 1.7f);
+            var glowImg = Img(root, "Glow", Glow, new Color(1f, 0.62f, 0.25f, 0f));
+            glowImg.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(-60f, 0f), new Vector2(460f, fontSize * 2.6f), new Vector2(0f, 0.5f));
+            var hit = Img(root, "Hit", null, new Color(0f, 0f, 0f, 0f));
+            hit.rectTransform.Stretch();
+            hit.raycastTarget = true;
+
+            var content = Rect("Content", root);
+            content.Stretch();
+            var marker = Img(content, "Marker", Rounded, GoldLight, true, 4f);
+            marker.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(-34f, 0f), new Vector2(15f, 15f));
+            marker.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            marker.color = new Color(1f, 0.93f, 0.66f, 0f);
+
+            var txt = Txt(content, "Label", label, fontSize, Parchment, TextAnchor.MiddleLeft).Display();
+            txt.rectTransform.Stretch();
+            if (primary) txt.Gradient(new Color(1f, 0.95f, 0.75f), new Color(0.95f, 0.62f, 0.2f)).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.8f), 1.5f);
+            txt.Shadowed(3f, 0.6f);
+
+            var under = Img(content, "Underline", HGrad, Gold);
+            under.rectTransform.Place(new Vector2(0f, 0f), new Vector2(0f, fontSize * 0.12f), new Vector2(txt.preferredWidth + 60f, 2f), new Vector2(0f, 0.5f));
+            under.rectTransform.localScale = new Vector3(0f, 1f, 1f);
+
+            var btn = root.gameObject.AddComponent<Button>();
+            btn.targetGraphic = hit;
+            btn.transition = Selectable.Transition.None;
+            btn.onClick.AddListener(onClick);
+
+            var hover = root.gameObject.AddComponent<UIHover>();
+            hover.glow = glowImg;
+            hover.label = txt;
+            hover.hoverScale = 1f;
+            hover.slide = content;
+            hover.slideX = 16f;
+            hover.marker = marker;
+            hover.underline = under.rectTransform;
+            hover.labelNormal = primary ? Color.white : new Color(0.93f, 0.9f, 0.84f, 0.92f);
+            hover.labelHover = primary ? new Color(1f, 1f, 0.92f) : GoldLight;
+            txt.color = hover.labelNormal;
+            return btn;
+        }
+
         /// <summary>Suwak z etykieta i wartoscia.</summary>
         public static Slider MakeSlider(Transform parent, string label, float min, float max, float value,
             Func<float, string> fmt, Action<float> onChange, float width = 640f)
@@ -241,7 +453,7 @@ namespace WizardTower
 
             var fillArea = Rect("FillArea", area);
             fillArea.Stretch();
-            var fill = Img(fillArea, "Fill", Rounded, Gold, true, 2.4f);
+            var fill = Img(fillArea, "Fill", Rounded, Color.white, true, 2.4f);
             fill.rectTransform.anchorMin = Vector2.zero;
             fill.rectTransform.anchorMax = new Vector2(0f, 1f);
             fill.rectTransform.offsetMin = fill.rectTransform.offsetMax = Vector2.zero;

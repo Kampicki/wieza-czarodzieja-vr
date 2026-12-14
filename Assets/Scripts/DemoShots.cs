@@ -56,6 +56,19 @@ namespace WizardTower
             yield return new WaitForSecondsRealtime(2.4f);
             pc.SetView(-6f, 17f);
             gm.DamageTower(28f, Vector3.zero);
+            gm.Up.Add(UpgradeType.Damage);
+            gm.Up.Add(UpgradeType.Chain);
+            gm.Up.Add(UpgradeType.Burn);
+            // boss i bombowiec, zeby bylo ich widac na zrzucie
+            var boss = gm.spawner.Spawn(EnemyKind.Boss, 1f, 1f);
+            var bp = Quaternion.Euler(0f, 22f, 0f) * Vector3.forward * 34f;
+            bp.y = gm.GroundHeight(bp);
+            boss.transform.position = bp;
+            gm.OnBossSpawned(boss);
+            var bomber = gm.spawner.Spawn(EnemyKind.Bomber, 1f, 1f);
+            var bbp = Quaternion.Euler(0f, -22f, 0f) * Vector3.forward * 20f;
+            bbp.y = gm.GroundHeight(bbp);
+            bomber.transform.position = bbp;
             // kilka goblinow blizej wiezy
             var gobs = new System.Collections.Generic.List<Goblin>();
             float[] ang = { -50f, 0f, 0f, 50f, 0f };
@@ -84,6 +97,12 @@ namespace WizardTower
             yield return Shot("gra");
             yield return new WaitForSeconds(0.45f);
             yield return Shot("gra2");
+
+            ui.Demo("upgrade");
+            yield return new WaitForSecondsRealtime(1.4f);
+            yield return Shot("ulepszenia");
+            ui.Demo("pick");
+            yield return new WaitForSecondsRealtime(0.4f);
 
             ui.Demo("pause");
             yield return new WaitForSecondsRealtime(0.8f);

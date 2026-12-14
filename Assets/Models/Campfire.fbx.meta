@@ -17,6 +17,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Bomb
+    second: {fileID: 2100000, guid: 9b4bfd5ebd1c4f341a40745c3c03b6a9, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Bone
     second: {fileID: 2100000, guid: d92f30275473c0242ae86fb856121b40, type: 2}
   - first:

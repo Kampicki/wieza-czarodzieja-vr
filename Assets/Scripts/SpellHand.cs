@@ -46,7 +46,9 @@ namespace WizardTower
         readonly float[] timeHist = new float[Hist];
         int histIdx;
 
-        public float Charge => Mathf.Clamp01(holdTime / fullChargeTime);
+        public float Charge => Mathf.Clamp01(holdTime / (fullChargeTime * (GameManager.I ? GameManager.I.Up.ChargeTimeMul : 1f)));
+        static float CostMul => GameManager.I ? GameManager.I.Up.ManaCostMul : 1f;
+        static int Shots => GameManager.I && GameManager.I.State == GameState.Playing ? GameManager.I.Up.Shots : 1;
         public bool IsCharging => charging;
 
         void Awake()
@@ -122,7 +124,7 @@ namespace WizardTower
         void BeginCharge()
         {
             var gm = GameManager.I;
-            if (gm && !gm.HasMana(baseCost))
+            if (gm && !gm.HasMana(baseCost * CostMul))
             {
                 Sfx.Play(Sfx.Id.Fizzle, castPoint.position, 0.6f);
                 if (haptics) haptics.SendHapticImpulse(0.5f, 0.05f);
@@ -156,7 +158,7 @@ namespace WizardTower
             if (orb) Destroy(orb);
             float c = Charge;
             var gm = GameManager.I;
-            if (gm && !gm.TrySpendMana(baseCost + chargeCost * c))
+            if (gm && !gm.TrySpendMana((baseCost + chargeCost * c) * CostMul))
             {
                 Sfx.Play(Sfx.Id.Fizzle, castPoint.position, 0.6f);
                 return;
@@ -192,6 +194,7 @@ namespace WizardTower
 
             var fb = Instantiate(fireballPrefab, castPoint.position + dir * 0.05f, Quaternion.LookRotation(dir));
             fb.Launch(dir * speed, c, target);
+            SideShots(castPoint.position, dir * speed, c);
             Sfx.Play(Sfx.Id.Cast, castPoint.position, 0.7f, 1.15f - 0.3f * c);
             if (haptics) haptics.SendHapticImpulse(0.5f + 0.5f * c, 0.12f);
             OnCast?.Invoke(c);
@@ -213,8 +216,23 @@ namespace WizardTower
 
             var fb = Instantiate(fireballPrefab, from, Quaternion.LookRotation(v));
             fb.Launch(v, c, target);
+            SideShots(from, v, c);
             Sfx.Play(Sfx.Id.Cast, from, 0.7f, 1.15f - 0.3f * c, 0.2f);
             OnCast?.Invoke(c);
+        }
+
+        /// <summary>Ulepszenie Deszcz Ognia: dodatkowe, slabsze kule rozchodzace sie wachlarzem.</summary>
+        void SideShots(Vector3 from, Vector3 v, float c)
+        {
+            int n = Shots;
+            for (int i = 1; i < n; i++)
+            {
+                int side = i % 2 == 1 ? 1 : -1;
+                float ang = side * 9f * ((i + 1) / 2);
+                Vector3 vv = Quaternion.AngleAxis(ang, Vector3.up) * v;
+                var fb = Instantiate(fireballPrefab, from, Quaternion.LookRotation(vv));
+                fb.Launch(vv, c * 0.7f, FindTarget(from, vv, 8f), 0.6f, 0.8f);
+            }
         }
 
         static readonly RaycastHit[] AimHits = new RaycastHit[32];

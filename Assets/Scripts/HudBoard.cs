@@ -27,7 +27,7 @@ namespace WizardTower
             var gm = GameManager.I;
             if (!gm) return;
 
-            float hp = gm.TowerHp / gm.maxTowerHp;
+            float hp = gm.TowerHp / gm.MaxHp;
             float mana = gm.Mana / gm.maxMana;
             if (hpFill) hpFill.localScale = new Vector3(Mathf.Max(0.001f, hp), 1f, 1f);
             if (manaFill) manaFill.localScale = new Vector3(Mathf.Max(0.001f, mana), 1f, 1f);

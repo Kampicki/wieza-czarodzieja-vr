@@ -15,6 +15,11 @@ namespace WizardTower
         public Color labelNormal = new Color(0.95f, 0.92f, 0.85f);
         public Color labelHover = new Color(1f, 0.86f, 0.45f);
         public float hoverScale = 1.05f;
+        [Header("Pozycja menu")]
+        public RectTransform slide;
+        public float slideX;
+        public Graphic marker;
+        public RectTransform underline;
 
         bool hover;
         float k;
@@ -46,6 +51,15 @@ namespace WizardTower
         {
             float e = Mathf.SmoothStep(0f, 1f, k);
             transform.localScale = Vector3.one * Mathf.Lerp(1f, hoverScale, e);
+            if (slide) slide.anchoredPosition = new Vector2(slideX * e, 0f);
+            if (marker)
+            {
+                var mc = marker.color;
+                mc.a = e;
+                marker.color = mc;
+                marker.rectTransform.localScale = Vector3.one * (0.4f + 0.6f * e);
+            }
+            if (underline) underline.localScale = new Vector3(e, 1f, 1f);
             if (frame) frame.color = Color.Lerp(frameNormal, frameHover, e);
             if (label) label.color = Color.Lerp(labelNormal, labelHover, e);
             if (glow)

@@ -151,6 +151,11 @@ MonoBehaviour:
   attackInterval: 1.9
   points: 50
   isBrute: 1
+  isBoss: 0
+  isBomber: 0
+  bombDamage: 12
+  bombRadius: 3.6
+  fuseLight: {fileID: 0}
   poofPrefab: {fileID: 8801129347925781904, guid: 85f2e8a42fac21b40ac76479b3d3bbb5, type: 3}
   rockMesh: {fileID: -7447347080413119828, guid: 509defcb418dfd544a2a3e212eaac3f5, type: 3}
   rockMaterial: {fileID: 2100000, guid: 920d27b725cccbe4e9abea0e95e70a31, type: 2}

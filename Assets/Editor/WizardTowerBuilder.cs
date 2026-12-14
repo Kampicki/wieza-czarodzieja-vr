@@ -51,7 +51,7 @@ public static class WizardTowerBuilder
         ("Cork", "B38B5B", 0, 0.1f, 0), ("Glass", "CFEFF5", 0, 0.9f, 0), ("PotionRed", "FF2238", 0, 0.8f, 1.6f),
         ("PotionBlue", "2A8CFF", 0, 0.8f, 1.6f), ("CrystalGlow", "FF7A1A", 0, 0.9f, 4f), ("RuneGlow", "38E0FF", 0, 0.8f, 3f),
         ("WindowGlow", "FFB648", 0, 0.5f, 2.5f), ("Wax", "EFE6CF", 0, 0.4f, 0), ("Tent", "C49A63", 0, 0.05f, 0),
-        ("Banner", "8C1F2E", 0, 0.1f, 0), ("Ember", "FF5A14", 0, 0.5f, 3f),
+        ("Banner", "8C1F2E", 0, 0.1f, 0), ("Ember", "FF5A14", 0, 0.5f, 3f), ("Bomb", "25222B", 0.55f, 0.55f, 0),
         ("GrassBlade", "8DBF4A", 0, 0.08f, 0), ("FlowerYellow", "F5D33F", 0, 0.2f, 0), ("FlowerWhite", "F2EFE6", 0, 0.2f, 0),
         ("FlowerPink", "E26BA6", 0, 0.2f, 0), ("FlowerPurple", "9B6BE8", 0, 0.2f, 0), ("Berry", "C7243A", 0, 0.6f, 0),
     };
@@ -105,6 +105,11 @@ public static class WizardTowerBuilder
         PlayerSettings.productName = "Wieza Czarodzieja";
         PlayerSettings.runInBackground = true;   // gra sama pauzuje przy utracie fokusu (ScreenUI)
         PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
+        // pelna, natywna rozdzielczosc monitora (FHD na monitorze 1920x1080) zamiast skalowania
+        PlayerSettings.defaultIsNativeResolution = true;
+        PlayerSettings.defaultScreenWidth = 1920;
+        PlayerSettings.defaultScreenHeight = 1080;
+        PlayerSettings.resizableWindow = true;
 
         // --- URP
         var rendererPath = Settings + "/URP_Renderer.asset";
@@ -548,7 +553,7 @@ public static class WizardTowerBuilder
     static GameObject poofPrefab, sparklePrefab, chargeOrbPrefab, flamePrefab, emberPrefab;
     static Explosion explosionPrefab;
     static Fireball fireballPrefab;
-    static Goblin goblinPrefab, brutePrefab;
+    static Goblin goblinPrefab, brutePrefab, bomberPrefab, bossPrefab;
     static GameObject potionRedPrefab, potionBluePrefab;
 
     static void CreatePrefabs()
@@ -775,6 +780,29 @@ public static class WizardTowerBuilder
         brutePrefab = MakeGoblin("GoblinBrute", "GoblinBrute", 1.95f, g =>
         {
             g.maxHp = 7f; g.speed = 1.35f; g.damage = 6f; g.attackInterval = 1.9f; g.points = 50; g.isBrute = true;
+        });
+        // bombowiec: szybki goblin z bomba na plecach, wybucha pod murem
+        bomberPrefab = MakeGoblin("Goblin", "GoblinBomber", 1.15f, g =>
+        {
+            g.maxHp = 1f; g.speed = 4.2f; g.damage = 0f; g.attackInterval = 9f; g.points = 15; g.isBomber = true;
+            g.bombDamage = 12f; g.bombRadius = 3.6f;
+            var bomb = Sphere(g.transform, "Bomb", Palette["Bomb"], 0.5f);
+            bomb.transform.localPosition = new Vector3(0f, 0.92f, -0.32f);
+            bomb.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.On;
+            var band = Sphere(bomb.transform, "Band", Palette["Metal"], 1.04f);
+            band.transform.localScale = new Vector3(1.04f, 0.25f, 1.04f);
+            var fuse = Sphere(bomb.transform, "Fuse", Palette["WoodDark"], 0.12f);
+            fuse.transform.localPosition = new Vector3(0f, 0.55f, 0f);
+            fuse.transform.localScale = new Vector3(0.12f, 0.3f, 0.12f);
+            var spark = Sphere(bomb.transform, "Spark", Fx["FireCore"], 0.2f);
+            spark.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+            g.fuseLight = AddLight(bomb.transform, "FuseLight", new Color(1f, 0.6f, 0.2f), 1.2f, 4f, new Vector3(0f, 0.8f, 0f));
+        });
+        // boss: ogromny ogr, co 5. fala
+        bossPrefab = MakeGoblin("GoblinBrute", "GoblinBoss", 3.4f, g =>
+        {
+            g.maxHp = 40f; g.speed = 1.0f; g.damage = 14f; g.attackInterval = 2.6f; g.points = 300; g.isBrute = true; g.isBoss = true;
+            AddLight(g.transform, "Aura", new Color(1f, 0.25f, 0.15f), 2.5f, 6f, new Vector3(0f, 1.1f, 0.5f));
         });
 
         // --- Potions
@@ -1152,6 +1180,8 @@ public static class WizardTowerBuilder
         var spawner = gmGo.AddComponent<WaveSpawner>();
         spawner.goblinPrefab = goblinPrefab;
         spawner.brutePrefab = brutePrefab;
+        spawner.bomberPrefab = bomberPrefab;
+        spawner.bossPrefab = bossPrefab;
         spawner.towerCenter = tower.transform;
         spawner.pathAngles = PathAngles;
         var gm = gmGo.AddComponent<GameManager>();
@@ -1161,6 +1191,10 @@ public static class WizardTowerBuilder
         gm.ground = islandCol;
         gm.towerCenter = tower.transform;
         gm.hands = new[] { tip, palm };
+        gm.fireballPrefab = fireballPrefab;
+        gm.explosionPrefab = explosionPrefab;
+        gm.fxMaterial = Fx["Add"];
+        gm.burnFxPrefab = flamePrefab;
 
         // --- tryb PC: rozdzka w kadrze kamery, sterowanie mysza
         var pcStaffRoot = new GameObject("PcStaff").transform;
@@ -1199,6 +1233,8 @@ public static class WizardTowerBuilder
         var ui = uiGo.AddComponent<ScreenUI>();
         ui.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Inter-SemiBold.ttf");
         ui.fontLight = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Inter-Regular.ttf");
+        ui.fontDisplay = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Cinzel-Bold.ttf");
+        ui.fontTitle = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/CinzelDecorative-Black.ttf");
         ui.player = pc;
         ui.volume = vol;
         var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Settings + "/URP_Renderer.asset");

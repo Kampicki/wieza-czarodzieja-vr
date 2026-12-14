@@ -4966,6 +4966,7 @@ MonoBehaviour:
   homingDegPerSec: 80
   explosionPrefab: {fileID: 9106668514581192816, guid: 667bff68a556f324eb532a4c8327df57, type: 3}
   visualRoot: {fileID: 7488025028399352869}
+  isMeteor: 0
 --- !u!1 &7488025028399352869
 GameObject:
   m_ObjectHideFlags: 0

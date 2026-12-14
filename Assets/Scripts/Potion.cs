@@ -21,7 +21,8 @@ namespace WizardTower
         public static readonly List<Potion> All = new List<Potion>();
         public bool Available => !hidden && !(grab && grab.isSelected);
         /// <summary>1 = dopiero wypita, 0 = gotowa.</summary>
-        public float Cooldown01 => hidden ? Mathf.Clamp01((respawnAt - Time.time) / respawnTime) : 0f;
+        public float Cooldown01 => hidden ? Mathf.Clamp01((respawnAt - Time.time) / Mathf.Max(0.1f, curRespawn)) : 0f;
+        float curRespawn = 14f;
 
         void OnEnable() { if (!All.Contains(this)) All.Add(this); }
         void OnDisable() => All.Remove(this);
@@ -107,7 +108,8 @@ namespace WizardTower
             if (grab.isSelected && grab.interactionManager)
                 grab.interactionManager.CancelInteractableSelection((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRSelectInteractable)grab);
             SetVisible(false);
-            respawnAt = Time.time + respawnTime;
+            curRespawn = respawnTime * (GameManager.I ? GameManager.I.Up.PotionMul : 1f);
+            respawnAt = Time.time + curRespawn;
         }
 
         void ReturnHome()

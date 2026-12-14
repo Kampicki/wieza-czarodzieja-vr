@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace WizardTower
+{
+    public enum UpgradeType
+    {
+        Damage, Radius, ChargeSpeed, ManaCost, ManaRegen, Walls, Multishot, Chain, Burn, Frost, Meteor, Crit, Leech, Potions, Spirit
+    }
+
+    public class UpgradeDef
+    {
+        public UpgradeType type;
+        public string name;
+        public int max;
+        public Color color;
+        public System.Func<int, string> desc;   // opis poziomu, ktory dostaniesz
+        public float weight = 1f;
+    }
+
+    /// <summary>
+    /// Ulepszenia wybierane po kazdej fali (3 losowe karty). Trzyma poziomy i liczy z nich statystyki.
+    /// </summary>
+    public class Upgrades
+    {
+        public static readonly UpgradeDef[] All =
+        {
+            new UpgradeDef { type = UpgradeType.Damage, name = "Żar Smoka", max = 5, color = new Color(1f, 0.45f, 0.15f),
+                desc = l => "Kule ognia zadają <b>+35%</b> obrażeń.\nRazem: +" + l * 35 + "%" },
+            new UpgradeDef { type = UpgradeType.Radius, name = "Wielki Wybuch", max = 4, color = new Color(1f, 0.7f, 0.2f),
+                desc = l => "Promień wybuchu <b>+20%</b>.\nRazem: +" + l * 20 + "%" },
+            new UpgradeDef { type = UpgradeType.ChargeSpeed, name = "Szybkie Inkantacje", max = 3, color = new Color(1f, 0.9f, 0.35f),
+                desc = l => "Kula ładuje się <b>o 25% szybciej</b>." },
+            new UpgradeDef { type = UpgradeType.ManaCost, name = "Oszczędny Mag", max = 3, color = new Color(0.35f, 0.65f, 1f),
+                desc = l => "Zaklęcia kosztują <b>20% mniej many</b>." },
+            new UpgradeDef { type = UpgradeType.ManaRegen, name = "Studnia Many", max = 3, color = new Color(0.3f, 0.5f, 1f),
+                desc = l => "Mana odnawia się <b>o 40% szybciej</b>." },
+            new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 4, color = new Color(0.75f, 0.72f, 0.65f),
+                desc = l => "<b>+25</b> maks. HP wieży\ni naprawa o 25 HP." },
+            new UpgradeDef { type = UpgradeType.Multishot, name = "Deszcz Ognia", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f,
+                desc = l => "Rzucasz <b>" + (1 + 2 * l) + " kule</b> naraz\n(boczne słabsze)." },
+            new UpgradeDef { type = UpgradeType.Chain, name = "Łańcuch Piorunów", max = 3, color = new Color(0.55f, 0.85f, 1f), weight = 1.3f,
+                desc = l => "Wybuch przeskakuje piorunem\nna <b>" + (l + 1) + "</b> kolejne gobliny." },
+            new UpgradeDef { type = UpgradeType.Burn, name = "Pożoga", max = 3, color = new Color(1f, 0.25f, 0.1f), weight = 1.2f,
+                desc = l => "Trafione gobliny <b>płoną</b> przez 3 s\n(" + BurnDpsFor(l).ToString("0.0") + " obrażeń/s)." },
+            new UpgradeDef { type = UpgradeType.Frost, name = "Lodowy Dotyk", max = 3, color = new Color(0.6f, 0.9f, 1f), weight = 1.1f,
+                desc = l => "Wybuch <b>spowalnia</b> gobliny\no " + Mathf.RoundToInt(FrostFor(l) * 100f) + "% na 3 s." },
+            new UpgradeDef { type = UpgradeType.Meteor, name = "Meteory", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f,
+                desc = l => "Co <b>" + MeteorFor(l) + " s</b> z nieba spada\nmeteor na gobliny." },
+            new UpgradeDef { type = UpgradeType.Crit, name = "Oko Maga", max = 3, color = new Color(1f, 0.85f, 0.3f),
+                desc = l => "<b>" + l * 12 + "%</b> szans na trafienie\nkrytyczne (x2,5 obrażeń)." },
+            new UpgradeDef { type = UpgradeType.Leech, name = "Wampiryzm", max = 3, color = new Color(0.9f, 0.15f, 0.3f),
+                desc = l => "Każdy pokonany goblin\nleczy wieżę o <b>" + l + " HP</b>." },
+            new UpgradeDef { type = UpgradeType.Potions, name = "Alchemik", max = 2, color = new Color(0.75f, 0.4f, 1f),
+                desc = l => "Mikstury odnawiają się\n<b>o 30% szybciej</b>." },
+            new UpgradeDef { type = UpgradeType.Spirit, name = "Ognisty Duch", max = 3, color = new Color(1f, 0.5f, 0.2f), weight = 1.2f,
+                desc = l => l == 1 ? "Duch ognia krąży nad wieżą\ni <b>sam strzela</b> w gobliny." : "Duch strzela <b>częściej</b>\n(co " + SpiritFor(l).ToString("0.0") + " s)." },
+        };
+
+        public static UpgradeDef Def(UpgradeType t)
+        {
+            foreach (var d in All) if (d.type == t) return d;
+            return null;
+        }
+
+        readonly int[] levels = new int[System.Enum.GetValues(typeof(UpgradeType)).Length];
+
+        /// <summary>Rosnie przy kazdej zmianie - HUD wie, kiedy przebudowac ikonki.</summary>
+        public int Version { get; private set; }
+
+        public int Level(UpgradeType t) => levels[(int)t];
+        public int Total { get { int s = 0; foreach (var l in levels) s += l; return s; } }
+
+        public void Reset()
+        {
+            for (int i = 0; i < levels.Length; i++) levels[i] = 0;
+            Version++;
+        }
+
+        public void Add(UpgradeType t)
+        {
+            var d = Def(t);
+            if (levels[(int)t] < d.max) levels[(int)t]++;
+            Version++;
+        }
+
+        public List<UpgradeDef> Owned()
+        {
+            var list = new List<UpgradeDef>();
+            foreach (var d in All) if (Level(d.type) > 0) list.Add(d);
+            return list;
+        }
+
+        /// <summary>Losuje n roznych ulepszen, ktore nie sa jeszcze na maksymalnym poziomie.</summary>
+        public List<UpgradeDef> Roll(int n)
+        {
+            var pool = new List<UpgradeDef>();
+            foreach (var d in All) if (Level(d.type) < d.max) pool.Add(d);
+            var pick = new List<UpgradeDef>();
+            while (pick.Count < n && pool.Count > 0)
+            {
+                float sum = 0f;
+                foreach (var d in pool) sum += d.weight;
+                float r = Random.value * sum;
+                int idx = 0;
+                for (; idx < pool.Count - 1; idx++)
+                {
+                    r -= pool[idx].weight;
+                    if (r <= 0f) break;
+                }
+                pick.Add(pool[idx]);
+                pool.RemoveAt(idx);
+            }
+            return pick;
+        }
+
+        // ---------------------------------------------------------------- statystyki
+        public float DamageMul => 1f + 0.35f * Level(UpgradeType.Damage);
+        public float RadiusMul => 1f + 0.2f * Level(UpgradeType.Radius);
+        public float ChargeTimeMul => Mathf.Pow(0.75f, Level(UpgradeType.ChargeSpeed));
+        public float ManaCostMul => Mathf.Pow(0.8f, Level(UpgradeType.ManaCost));
+        public float ManaRegenMul => 1f + 0.4f * Level(UpgradeType.ManaRegen);
+        public float ExtraHp => 25f * Level(UpgradeType.Walls);
+        public int Shots => 1 + 2 * Level(UpgradeType.Multishot);
+        public int ChainTargets => Level(UpgradeType.Chain) == 0 ? 0 : Level(UpgradeType.Chain) + 1;
+        public float BurnDps => BurnDpsFor(Level(UpgradeType.Burn));
+        public float FrostSlow => FrostFor(Level(UpgradeType.Frost));
+        public float MeteorInterval => MeteorFor(Level(UpgradeType.Meteor));
+        public float CritChance => 0.12f * Level(UpgradeType.Crit);
+        public float LeechHp => Level(UpgradeType.Leech);
+        public float PotionMul => Mathf.Pow(0.7f, Level(UpgradeType.Potions));
+        public float SpiritInterval => SpiritFor(Level(UpgradeType.Spirit));
+
+        static float BurnDpsFor(int l) => l == 0 ? 0f : 0.6f + 0.4f * (l - 1);
+        static float FrostFor(int l) => l == 0 ? 0f : 0.35f + 0.15f * (l - 1);
+        static int MeteorFor(int l) => l == 0 ? 0 : l == 1 ? 14 : l == 2 ? 10 : 7;
+        static float SpiritFor(int l) => l == 0 ? 0f : l == 1 ? 2.2f : l == 2 ? 1.6f : 1.1f;
+    }
+}

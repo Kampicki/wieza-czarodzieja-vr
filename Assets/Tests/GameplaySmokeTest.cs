@@ -57,7 +57,7 @@ public class GameplaySmokeTest
             var g2 = gm.spawner.Spawn(false, 1f);
             g2.transform.position = new Vector3(0f, 0f, 6f);
             yield return new WaitForSeconds(4f);
-            Assert.Less(gm.TowerHp, gm.maxTowerHp, "Goblin nie atakuje wiezy");
+            Assert.Less(gm.TowerHp, gm.MaxHp, "Goblin nie atakuje wiezy");
 
             // mikstura leczy
             float before = gm.TowerHp;
