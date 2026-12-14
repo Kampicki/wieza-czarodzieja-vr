@@ -83,6 +83,12 @@ namespace WizardTower
             new Vector2(16, 112), new Vector2(64, 124), new Vector2(112, 112), new Vector2(108, 60),
             new Vector2(92, 30), new Vector2(64, 6), new Vector2(36, 30), new Vector2(20, 60)
         };
+        static readonly Vector2[] ArrowPts =
+        {
+            new Vector2(64, 124), new Vector2(92, 88), new Vector2(71, 88), new Vector2(71, 34), new Vector2(88, 10), new Vector2(64, 24),
+            new Vector2(40, 10), new Vector2(57, 34), new Vector2(57, 88), new Vector2(36, 88)
+        };
+
         static readonly Vector2[] ChevronPts =
         {
             new Vector2(64, 116), new Vector2(108, 76), new Vector2(92, 60), new Vector2(64, 86), new Vector2(36, 60), new Vector2(20, 76)
@@ -124,13 +130,14 @@ namespace WizardTower
                     Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, 0.1f), light);
                     Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, -0.12f), col);
                     break;
-                case UpgradeType.ManaCost:
-                    Shape(Poly("drop", Drop()), 0.6f, Vector2.zero, light);
-                    Glyph("%", 0.28f, new Vector2(0f, -0.07f), new Color(0.05f, 0.08f, 0.2f));
+                case UpgradeType.Pierce:
+                    Shape(Poly("arrow", ArrowPts), 0.7f, Vector2.zero, light);
                     break;
-                case UpgradeType.ManaRegen:
-                    Shape(Poly("drop", Drop()), 0.6f, Vector2.zero, light);
-                    Glyph("↑", 0.3f, new Vector2(0f, -0.07f), new Color(0.05f, 0.08f, 0.2f));
+                case UpgradeType.Headshot:
+                    Shape(Circle, 0.64f, Vector2.zero, light);
+                    Shape(Circle, 0.48f, Vector2.zero, new Color(0.06f, 0.05f, 0.08f));
+                    Shape(Circle, 0.32f, Vector2.zero, light);
+                    Shape(Circle, 0.14f, Vector2.zero, col);
                     break;
                 case UpgradeType.Walls: Shape(Poly("shield", ShieldPts), 0.58f, Vector2.zero, light); break;
                 case UpgradeType.Multishot:
@@ -162,10 +169,6 @@ namespace WizardTower
                     Shape(Circle, 0.08f, Vector2.zero, Color.white);
                     break;
                 case UpgradeType.Leech: Glyph("♥", 0.55f, new Vector2(0f, -0.02f), light); break;
-                case UpgradeType.Potions:
-                    Shape(Rounded, 0.16f, new Vector2(0f, 0.2f), new Color(0.85f, 0.95f, 1f));
-                    Shape(Circle, 0.46f, new Vector2(0f, -0.06f), light);
-                    break;
                 case UpgradeType.Spirit:
                     Shape(Poly("flame", FlamePts), 0.64f, Vector2.zero, light);
                     Shape(Circle, 0.08f, new Vector2(-0.08f, -0.06f), new Color(0.15f, 0.05f, 0f));
@@ -185,6 +188,9 @@ namespace WizardTower
         }, 18);
         public static Sprite Circle => circle ? circle : circle = Make("Circle", 128, 128, (x, y) => Fill(Dist(x, y, 128) - 62f), 0);
         public static Sprite Ring => ring ? ring : ring = Make("Ring", 128, 128, (x, y) => Mathf.Clamp01(5.5f - Mathf.Abs(Dist(x, y, 128) - 56f)), 0);
+        static Sprite thinRing;
+        /// <summary>Cienki okrag na samej krawedzi (radar).</summary>
+        public static Sprite ThinRing => thinRing ? thinRing : thinRing = Make("ThinRing", 256, 256, (x, y) => Mathf.Clamp01(1.4f - Mathf.Abs(Dist(x, y, 256) - 125.5f)), 0);
         public static Sprite Glow => glow ? glow : glow = Make("Glow", 128, 128, (x, y) =>
         {
             float t = Mathf.Clamp01(1f - Dist(x, y, 128) / 64f);
@@ -313,11 +319,12 @@ namespace WizardTower
             return g;
         }
 
+        /// <summary>Dawniej twardy obrys - teraz delikatny, ciemny cien pod tekstem (czysciej wyglada).</summary>
         public static T Outlined<T>(this T g, Color c, float dist = 2f) where T : Graphic
         {
-            var o = g.gameObject.AddComponent<Outline>();
-            o.effectDistance = new Vector2(dist, -dist);
-            o.effectColor = c;
+            var s = g.gameObject.AddComponent<Shadow>();
+            s.effectDistance = new Vector2(dist * 0.6f, -dist * 0.9f);
+            s.effectColor = new Color(c.r, c.g, c.b, c.a * 0.55f);
             return g;
         }
 
@@ -333,14 +340,17 @@ namespace WizardTower
         public static readonly Color GoldLight = new Color(1f, 0.93f, 0.66f);
         public static readonly Color GoldDark = new Color(0.85f, 0.5f, 0.16f);
         public static readonly Color Parchment = new Color(0.95f, 0.92f, 0.85f);
-        public static readonly Color PanelBg = new Color(0.07f, 0.055f, 0.09f, 0.82f);
+        public static readonly Color PanelBg = new Color(0.07f, 0.055f, 0.09f, 0.86f);
+        public static readonly Color PanelTop = new Color(0.15f, 0.115f, 0.17f, 0.9f);
+        public static readonly Color PanelBottom = new Color(0.05f, 0.04f, 0.065f, 0.92f);
 
         /// <summary>Panel z ciemnym tlem i zlota ramka.</summary>
         public static RectTransform Card(Transform parent, string name, Vector2 size, Vector2 pos, Vector2 anchor)
         {
-            var bg = Img(parent, name, Rounded, PanelBg, true);
+            var bg = Img(parent, name, Rounded, Color.white, true);
             bg.rectTransform.Place(anchor, pos, size);
-            var fr = Img(bg.transform, "Frame", Frame, new Color(1f, 0.8f, 0.45f, 0.45f), true);
+            bg.Gradient(PanelTop, PanelBottom);
+            var fr = Img(bg.transform, "Frame", Frame, new Color(1f, 0.8f, 0.45f, 0.5f), true);
             fr.rectTransform.Stretch();
             return bg.rectTransform;
         }
@@ -488,10 +498,13 @@ namespace WizardTower
         public static RectTransform KeyCap(Transform parent, string key, Vector2 pos, Vector2 anchor, float h = 38f, int fontSize = 20)
         {
             float w = Mathf.Max(h, 18f + key.Length * fontSize * 0.62f);
-            var bg = Img(parent, "Key_" + key, Rounded, new Color(0.96f, 0.91f, 0.8f), true, 2.2f);
+            var bg = Img(parent, "Key_" + key, Rounded, Color.white, true, 2.2f);
             bg.rectTransform.Place(anchor, pos, new Vector2(w, h));
+            bg.Gradient(new Color(0.22f, 0.17f, 0.24f, 0.96f), new Color(0.09f, 0.07f, 0.11f, 0.96f));
             bg.Shadowed(2f, 0.55f);
-            var t = Txt(bg.transform, "K", key, fontSize, new Color(0.2f, 0.12f, 0.06f), TextAnchor.MiddleCenter);
+            var kf = Img(bg.transform, "Frame", Frame, new Color(1f, 0.82f, 0.48f, 0.75f), true, 2.2f);
+            kf.rectTransform.Stretch();
+            var t = Txt(bg.transform, "K", key, fontSize, GoldLight, TextAnchor.MiddleCenter);
             t.rectTransform.Stretch();
             return bg.rectTransform;
         }

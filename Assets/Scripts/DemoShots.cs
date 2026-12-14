@@ -35,6 +35,7 @@ namespace WizardTower
         IEnumerator Run()
         {
             while (!Platform.Ready) yield return null;
+            if (Platform.IsVR) { yield return RunVr(); yield break; }
             var gm = GameManager.I;
             var ui = gm.screen;
             var pc = FindAnyObjectByType<PcPlayer>();
@@ -52,8 +53,16 @@ namespace WizardTower
             ui.Demo("main");
             yield return new WaitForSecondsRealtime(0.6f);
 
+            GameManager.ForceTutorial = true;
             ui.Demo("play");
-            yield return new WaitForSecondsRealtime(2.4f);
+            yield return new WaitForSecondsRealtime(2.9f);
+            yield return Shot("samouczek");
+            gm.tutorial.DemoPaths();
+            pc.SetView(0f, 13f);
+            yield return new WaitForSecondsRealtime(1.6f);
+            yield return Shot("samouczek_sciezki");
+            gm.tutorial.Skip();
+            yield return new WaitForSecondsRealtime(3.4f);   // fala 1 rusza, sciezki swieca
             pc.SetView(-6f, 17f);
             gm.DamageTower(28f, Vector3.zero);
             gm.Up.Add(UpgradeType.Damage);
@@ -68,6 +77,11 @@ namespace WizardTower
             var bomber = gm.spawner.Spawn(EnemyKind.Bomber, 1f, 1f);
             var bbp = Quaternion.Euler(0f, -22f, 0f) * Vector3.forward * 20f;
             bbp.y = gm.GroundHeight(bbp);
+            // goblin z boku, poza kadrem - strzalka przy krawedzi ekranu
+            var side = gm.spawner.Spawn(EnemyKind.Brute, 1f, 1f);
+            var sdp = Quaternion.Euler(0f, -95f, 0f) * Vector3.forward * 24f;
+            sdp.y = gm.GroundHeight(sdp);
+            side.transform.position = sdp;
             bomber.transform.position = bbp;
             // kilka goblinow blizej wiezy
             var gobs = new System.Collections.Generic.List<Goblin>();
@@ -82,21 +96,24 @@ namespace WizardTower
                 gobs.Add(g);
             }
             yield return new WaitForSeconds(1.2f);
-            var spell = pc.spell;
-            var from = spell.castPoint.position;
-            foreach (var target in new[] { gobs[0], gobs[3] })
+            var bow = pc.bow;
+            var from = bow.rest.position;
+            foreach (var target in new[] { gobs[0], gobs[3], gobs[1] })
             {
                 var dir2 = (target.AimPoint - from).normalized;
-                var fb = Instantiate(spell.fireballPrefab, from, Quaternion.LookRotation(dir2));
-                fb.Launch(dir2 * 30f, 0.8f, target);
+                var ar = Instantiate(bow.arrowPrefab, from, Quaternion.LookRotation(dir2));
+                ar.Launch(dir2 * 40f, 0.9f, 1f, target);
             }
-            var fb2 = Instantiate(spell.fireballPrefab, from, Quaternion.identity);
-            fb2.Launch((gobs[4].AimPoint - from).normalized * 9f, 1f, null);
-            gm.Msg("Fala 1", "Gobliny nadchodzą...", 3f);
+            var ar2 = Instantiate(bow.arrowPrefab, from, Quaternion.identity);
+            var d4 = (gobs[4].AimPoint + Vector3.up * 3f - from).normalized;
+            ar2.transform.rotation = Quaternion.LookRotation(d4);
+            ar2.Launch(d4 * 26f, 1f, 1f, null);
+            bow.demoDraw = 0.9f;
             yield return new WaitForSeconds(0.8f);
             yield return Shot("gra");
             yield return new WaitForSeconds(0.45f);
             yield return Shot("gra2");
+            bow.demoDraw = -1f;
 
             ui.Demo("upgrade");
             yield return new WaitForSecondsRealtime(1.4f);
@@ -113,6 +130,99 @@ namespace WizardTower
             gm.DamageTower(1000f, Vector3.zero);
             yield return new WaitForSecondsRealtime(3f);
             yield return Shot("koniec");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Application.Quit();
+        }
+
+        // ------------------------------------------------------------------ VR (-vrshots)
+
+        Transform cam, leftHand, rightHand;
+        Bow vrBow;
+        Vector3 eye;
+
+        /// <summary>Ustawia glowe i obie rece jak gracz w goglach (bez gogli - recznie).</summary>
+        void Pose(float pitch, float yaw)
+        {
+            var yr = Quaternion.Euler(0f, yaw, 0f);
+            cam.SetPositionAndRotation(eye, Quaternion.Euler(pitch, yaw, 0f));
+            leftHand.SetPositionAndRotation(eye + yr * new Vector3(-0.16f, -0.24f, 0.46f), yr * Quaternion.Euler(-4f, 2f, 0f));
+            rightHand.SetPositionAndRotation(eye + yr * new Vector3(0.2f, -0.36f, 0.3f), yr * Quaternion.Euler(12f, -25f, 0f));
+        }
+
+        IEnumerator RunVr()
+        {
+            var gm = GameManager.I;
+            var origin = FindAnyObjectByType<Unity.XR.CoreUtils.XROrigin>();
+            foreach (var b in FindObjectsByType<Bow>(FindObjectsSortMode.None)) if (b.drawHand) vrBow = b;
+            VrControls.ManualPoses();
+            cam = origin.Camera.transform;
+            leftHand = vrBow.transform.parent;
+            rightHand = vrBow.drawHand.parent;
+            eye = origin.transform.position + Vector3.up * 1.62f;
+
+            Pose(24f, 8f);
+            yield return new WaitForSecondsRealtime(3f);
+            yield return Shot("vr_menu");
+            Pose(4f, 38f);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return Shot("vr_tablica");
+
+            GameManager.ForceTutorial = true;
+            gm.StartGame();
+            Pose(-6f, 0f);
+            yield return new WaitForSecondsRealtime(2.5f);
+            yield return Shot("vr_samouczek");
+            gm.tutorial.Skip();
+            yield return new WaitForSecondsRealtime(3.5f);
+
+            // gobliny na sciezkach, luk naciagniety
+            float[] ang = { -50f, 0f, 0f, 50f, 8f };
+            float[] rad = { 22f, 19f, 26f, 24f, 31f };
+            Goblin aim = null;
+            for (int k = 0; k < ang.Length; k++)
+            {
+                var g = gm.spawner.Spawn(k == 2, 1f);
+                var p = Quaternion.Euler(0f, ang[k], 0f) * Vector3.forward * rad[k];
+                p.y = gm.GroundHeight(p);
+                g.transform.position = p;
+                if (k == 1) aim = g;
+            }
+            Pose(6f, 0f);
+            yield return null;
+            Vector3 dir = (aim.AimPoint - leftHand.position).normalized;
+            leftHand.rotation = Quaternion.LookRotation(dir, Vector3.up);
+            vrBow.demoDraw = 0.85f;
+            for (int i = 0; i < 20; i++)
+            {
+                rightHand.position += (vrBow.NockPoint - dir * 0.36f) - vrBow.drawHand.position;
+                yield return null;
+            }
+            yield return Shot("vr_luk");
+            vrBow.demoDraw = -1f;
+
+            // wieza plonie (widok z boku)
+            gm.DamageTower(gm.MaxHp * 0.75f, Vector3.zero);
+
+            cam.SetPositionAndRotation(new Vector3(9f, 7.5f, 15f), Quaternion.LookRotation(new Vector3(0f, 6f, 0f) - new Vector3(9f, 7.5f, 15f)));
+            yield return new WaitForSeconds(1.5f);
+            yield return Shot("vr_wieza_plonie");
+
+            foreach (var g in gm.Goblins.ToArray()) if (g) g.Vanish();
+            Pose(20f, 0f);
+            yield return null;
+            gm.OfferUpgrades();
+            Pose(24f, 0f);
+            leftHand.position += Vector3.down * 0.25f + Vector3.left * 0.1f;   // luk opuszczony
+            yield return new WaitForSecondsRealtime(1.2f);
+            yield return Shot("vr_ulepszenia");
+            if (gm.Offer.Count > 0) gm.ChooseUpgrade(gm.Offer[0].type);
+
+            var vc = FindAnyObjectByType<VrControls>();
+            vc.SetPaused(true);
+            Pose(-12f, 0f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("vr_pauza");
+            vc.SetPaused(false);
             yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
         }

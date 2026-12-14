@@ -374,6 +374,87 @@ def build_staff(col):
     return root
 
 
+def build_bow(col):
+    """Luk refleksyjny. Uchwyt w (0,0,0), ramiona wzdluz Z, wygiete w strone lucznika (+Y = w Unity -Z).
+    Cieciwa jest rysowana w Unity (LineRenderer) miedzy pustymi obiektami NockTop / NockBottom."""
+    root = empty("Bow", collection=col)
+    b = MB(9)
+    # majdan (srodek) + skorzany owijacz
+    b.cube("WoodDark", (0, 0.004, 0), (0.038, 0.05, 0.2))
+    b.cone("Leather", (0, 0.012, 0), 0.026, 0.026, 0.13, seg=8)
+    for z in (-0.068, 0.068):
+        b.cone("Gold", (0, 0.012, z), 0.029, 0.029, 0.012, seg=8)
+    b.cube("Gold", (0, -0.022, 0.085), (0.02, 0.012, 0.02))           # podporka strzaly
+    tips = {}
+    for side in (1, -1):
+        n = 12
+        pts = []
+        for i in range(n + 1):
+            t = i / n
+            z = 0.1 + t * 0.52
+            y = 0.17 * t ** 1.7                                          # wygiecie w strone lucznika
+            if t > 0.82:                                                 # refleks: koncowka odgina sie do przodu
+                y -= (t - 0.82) ** 2 * 1.6
+            pts.append((y, z * side))
+        for i in range(n):
+            (y0, z0), (y1, z1) = pts[i], pts[i + 1]
+            dy, dz = y1 - y0, z1 - z0
+            seg_len = math.hypot(dy, dz)
+            a = math.degrees(math.atan2(-dy, dz))
+            w = 0.036 - 0.018 * (i / n)
+            th = 0.024 - 0.01 * (i / n)
+            mat = "Wood" if i % 4 != 3 else "WoodDark"
+            b.cube(mat, (0, (y0 + y1) / 2, (z0 + z1) / 2), (w, th, seg_len * 1.08), rot=(a, 0, 0))
+        ty, tz = pts[-1]
+        b.ico("Gold", (0, ty, tz), 0.016, sub=1)
+        tips[side] = (0, ty + 0.006, tz)
+        # zlote okucia na ramionach
+        my, mz = pts[3]
+        b.cone("Gold", (0, my, mz), 0.024, 0.024, 0.012, seg=6)
+    b.build("BowMesh", parent=root, collection=col)
+    empty("NockTop", loc=tips[1], parent=root, collection=col)
+    empty("NockBottom", loc=tips[-1], parent=root, collection=col)
+    empty("Rest", loc=(0, -0.018, 0.1), parent=root, collection=col)
+    return root
+
+
+def build_arrow(col):
+    """Strzala: tyl (nasadka) w (0,0,0), grot z przodu (-Y = w Unity +Z), dlugosc 0.78 m."""
+    root = empty("Arrow", collection=col)
+    b = MB(10)
+    L = 0.78
+    b.cone("Wood", (0, -L * 0.5 + 0.02, 0), 0.0075, 0.0075, L - 0.06, seg=6, rot=(90, 0, 0))
+    b.cone("Metal", (0, -(L - 0.03), 0), 0.0, 0.019, 0.075, seg=4, rot=(-90, 0, 0))   # grot
+    b.cone("Metal", (0, -(L - 0.075), 0), 0.009, 0.009, 0.02, seg=6, rot=(90, 0, 0))
+    b.cone("WoodDark", (0, -0.012, 0), 0.009, 0.009, 0.024, seg=6, rot=(90, 0, 0))     # nasadka
+    for k in range(3):
+        a = 90 + k * 120
+        mat = "ClothRed" if k == 0 else "Wax"
+        x, z = math.cos(math.radians(a)) * 0.017, math.sin(math.radians(a)) * 0.017
+        b.cube(mat, (x, -0.085, z), (0.002, 0.11, 0.026), rot=(0, -(a - 90), 0))
+    b.build("ArrowMesh", parent=root, collection=col)
+    empty("Head", loc=(0, -L, 0), parent=root, collection=col)
+    return root
+
+
+def build_quiver(col):
+    root = empty("Quiver", collection=col)
+    b = MB(11)
+    b.cone("Leather", (0, 0, 0.28), 0.07, 0.085, 0.56, seg=10)
+    b.cone("Gold", (0, 0, 0.555), 0.088, 0.088, 0.025, seg=10)
+    b.cone("Gold", (0, 0, 0.02), 0.075, 0.075, 0.03, seg=10)
+    b.cube("WoodDark", (0, 0.075, 0.3), (0.02, 0.02, 0.4))
+    for i, (x, y, tilt) in enumerate([(-0.03, -0.02, 6), (0.025, 0.02, -5), (0.0, 0.035, 3), (0.035, -0.03, -8), (-0.035, 0.03, 9)]):
+        top = 0.62 + 0.03 * (i % 2)
+        b.cone("Wood", (x, y, top - 0.15), 0.006, 0.006, 0.3, seg=5, rot=(tilt, 0, 0))
+        for k in range(3):
+            a = k * 120 + i * 20
+            fx, fy = math.cos(math.radians(a)) * 0.014, math.sin(math.radians(a)) * 0.014
+            b.cube("ClothRed" if k == 0 else "Wax", (x + fx, y + fy, top - 0.03), (0.022, 0.002, 0.08), rot=(0, 0, a))
+    b.build("QuiverMesh", parent=root, collection=col)
+    return root
+
+
 def build_potion(col, kind):
     b = MB(9)
     if kind == "Red":
@@ -576,7 +657,7 @@ def main():
         ("Campfire", build_campfire), ("GrassTuft", build_grass),
         ("FlowersA", lambda c: build_flowers(c, "FlowersA", ["FlowerYellow", "FlowerWhite"], 71)),
         ("FlowersB", lambda c: build_flowers(c, "FlowersB", ["FlowerPink", "FlowerPurple", "FlowerWhite"], 72)),
-        ("Bush", build_bush),
+        ("Bush", build_bush), ("Bow", build_bow), ("Arrow", build_arrow), ("Quiver", build_quiver),
     ]
     report = {}
     cols = {}
@@ -597,8 +678,10 @@ def main():
         "RockB": (9, -7, 0), "Tent": (11, 3, 0), "Campfire": (7, -4, 0),
         "GrassTuft": (0.5, -7, 0), "FlowersA": (1.2, -7.5, 0), "FlowersB": (-0.4, -7.4, 0), "Bush": (4.5, -7, 0),
         "MountainA": (-30, 60, -2), "MountainB": (25, 70, -2),
+        "Bow": (-3.6, -11.5, 1.6), "Arrow": (-3.2, -11.6, 1.2), "Quiver": (-2.6, -11.0, 0.0),
     }
-    scales = {"MountainA": (40, 40, 28), "MountainB": (35, 35, 22), "Staff": (2, 2, 2),
+    scales = {"MountainA": (40, 40, 28), "MountainB": (35, 35, 22), "Staff": (2, 2, 2), "Bow": (1.6, 1.6, 1.6),
+              "Arrow": (1.6, 1.6, 1.6), "Quiver": (1.6, 1.6, 1.6),
               "PotionRed": (2, 2, 2), "PotionBlue": (2, 2, 2)}
     for name, col in cols.items():
         roots = [o for o in col.objects if o.parent is None]

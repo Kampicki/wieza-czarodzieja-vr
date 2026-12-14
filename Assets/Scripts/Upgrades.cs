@@ -5,7 +5,7 @@ namespace WizardTower
 {
     public enum UpgradeType
     {
-        Damage, Radius, ChargeSpeed, ManaCost, ManaRegen, Walls, Multishot, Chain, Burn, Frost, Meteor, Crit, Leech, Potions, Spirit
+        Damage, Radius, ChargeSpeed, Pierce, Headshot, Walls, Multishot, Chain, Burn, Frost, Meteor, Crit, Leech, Spirit
     }
 
     public class UpgradeDef
@@ -25,34 +25,32 @@ namespace WizardTower
     {
         public static readonly UpgradeDef[] All =
         {
-            new UpgradeDef { type = UpgradeType.Damage, name = "Żar Smoka", max = 5, color = new Color(1f, 0.45f, 0.15f),
-                desc = l => "Kule ognia zadają <b>+35%</b> obrażeń.\nRazem: +" + l * 35 + "%" },
-            new UpgradeDef { type = UpgradeType.Radius, name = "Wielki Wybuch", max = 4, color = new Color(1f, 0.7f, 0.2f),
-                desc = l => "Promień wybuchu <b>+20%</b>.\nRazem: +" + l * 20 + "%" },
-            new UpgradeDef { type = UpgradeType.ChargeSpeed, name = "Szybkie Inkantacje", max = 3, color = new Color(1f, 0.9f, 0.35f),
-                desc = l => "Kula ładuje się <b>o 25% szybciej</b>." },
-            new UpgradeDef { type = UpgradeType.ManaCost, name = "Oszczędny Mag", max = 3, color = new Color(0.35f, 0.65f, 1f),
-                desc = l => "Zaklęcia kosztują <b>20% mniej many</b>." },
-            new UpgradeDef { type = UpgradeType.ManaRegen, name = "Studnia Many", max = 3, color = new Color(0.3f, 0.5f, 1f),
-                desc = l => "Mana odnawia się <b>o 40% szybciej</b>." },
+            new UpgradeDef { type = UpgradeType.Damage, name = "Ostre Groty", max = 5, color = new Color(1f, 0.45f, 0.15f),
+                desc = l => "Strzały zadają <b>+35%</b> obrażeń.\nRazem: +" + l * 35 + "%" },
+            new UpgradeDef { type = UpgradeType.Radius, name = "Wybuchowe Groty", max = 3, color = new Color(1f, 0.7f, 0.2f),
+                desc = l => "Strzały <b>wybuchają</b> przy trafieniu.\nPromień: " + BlastFor(l).ToString("0.0") + " m" },
+            new UpgradeDef { type = UpgradeType.ChargeSpeed, name = "Szybki Naciąg", max = 3, color = new Color(1f, 0.9f, 0.35f),
+                desc = l => "Naciągasz łuk <b>o 25% szybciej</b>,\nstrzały lecą szybciej." },
+            new UpgradeDef { type = UpgradeType.Pierce, name = "Przebicie", max = 3, color = new Color(0.85f, 0.85f, 0.95f), weight = 1.2f,
+                desc = l => "Strzała <b>przebija</b> " + l + (l == 1 ? " goblina" : " gobliny") + "\ni leci dalej." },
+            new UpgradeDef { type = UpgradeType.Headshot, name = "Sokole Oko", max = 3, color = new Color(0.95f, 0.3f, 0.3f),
+                desc = l => "Trafienie <b>w głowę</b> zadaje\nx" + HeadFor(l).ToString("0.##") + " obrażeń (zwykle x2)." },
             new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 4, color = new Color(0.75f, 0.72f, 0.65f),
-                desc = l => "<b>+25</b> maks. HP wieży\ni naprawa o 25 HP." },
-            new UpgradeDef { type = UpgradeType.Multishot, name = "Deszcz Ognia", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f,
-                desc = l => "Rzucasz <b>" + (1 + 2 * l) + " kule</b> naraz\n(boczne słabsze)." },
+                desc = l => "<b>Wzmacnia mury</b> wieży\ni naprawia uszkodzenia." },
+            new UpgradeDef { type = UpgradeType.Multishot, name = "Salwa", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f,
+                desc = l => "Wypuszczasz <b>" + (1 + 2 * l) + (l == 1 ? " strzały" : " strzał") + "</b> naraz\n(boczne słabsze)." },
             new UpgradeDef { type = UpgradeType.Chain, name = "Łańcuch Piorunów", max = 3, color = new Color(0.55f, 0.85f, 1f), weight = 1.3f,
-                desc = l => "Wybuch przeskakuje piorunem\nna <b>" + (l + 1) + "</b> kolejne gobliny." },
-            new UpgradeDef { type = UpgradeType.Burn, name = "Pożoga", max = 3, color = new Color(1f, 0.25f, 0.1f), weight = 1.2f,
+                desc = l => "Trafienie przeskakuje piorunem\nna <b>" + (l + 1) + "</b> kolejne gobliny." },
+            new UpgradeDef { type = UpgradeType.Burn, name = "Ogniste Strzały", max = 3, color = new Color(1f, 0.25f, 0.1f), weight = 1.2f,
                 desc = l => "Trafione gobliny <b>płoną</b> przez 3 s\n(" + BurnDpsFor(l).ToString("0.0") + " obrażeń/s)." },
-            new UpgradeDef { type = UpgradeType.Frost, name = "Lodowy Dotyk", max = 3, color = new Color(0.6f, 0.9f, 1f), weight = 1.1f,
-                desc = l => "Wybuch <b>spowalnia</b> gobliny\no " + Mathf.RoundToInt(FrostFor(l) * 100f) + "% na 3 s." },
-            new UpgradeDef { type = UpgradeType.Meteor, name = "Meteory", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f,
-                desc = l => "Co <b>" + MeteorFor(l) + " s</b> z nieba spada\nmeteor na gobliny." },
-            new UpgradeDef { type = UpgradeType.Crit, name = "Oko Maga", max = 3, color = new Color(1f, 0.85f, 0.3f),
+            new UpgradeDef { type = UpgradeType.Frost, name = "Lodowe Strzały", max = 3, color = new Color(0.6f, 0.9f, 1f), weight = 1.1f,
+                desc = l => "Trafienie <b>spowalnia</b> gobliny\no " + Mathf.RoundToInt(FrostFor(l) * 100f) + "% na 3 s." },
+            new UpgradeDef { type = UpgradeType.Meteor, name = "Katapulta", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f,
+                desc = l => "Co <b>" + MeteorFor(l) + " s</b> płonący głaz\nspada na gobliny." },
+            new UpgradeDef { type = UpgradeType.Crit, name = "Szczęśliwy Strzał", max = 3, color = new Color(1f, 0.85f, 0.3f),
                 desc = l => "<b>" + l * 12 + "%</b> szans na trafienie\nkrytyczne (x2,5 obrażeń)." },
             new UpgradeDef { type = UpgradeType.Leech, name = "Wampiryzm", max = 3, color = new Color(0.9f, 0.15f, 0.3f),
-                desc = l => "Każdy pokonany goblin\nleczy wieżę o <b>" + l + " HP</b>." },
-            new UpgradeDef { type = UpgradeType.Potions, name = "Alchemik", max = 2, color = new Color(0.75f, 0.4f, 1f),
-                desc = l => "Mikstury odnawiają się\n<b>o 30% szybciej</b>." },
+                desc = l => "Każdy pokonany goblin\n<b>naprawia</b> trochę wieżę." },
             new UpgradeDef { type = UpgradeType.Spirit, name = "Ognisty Duch", max = 3, color = new Color(1f, 0.5f, 0.2f), weight = 1.2f,
                 desc = l => l == 1 ? "Duch ognia krąży nad wieżą\ni <b>sam strzela</b> w gobliny." : "Duch strzela <b>częściej</b>\n(co " + SpiritFor(l).ToString("0.0") + " s)." },
         };
@@ -118,8 +116,9 @@ namespace WizardTower
         public float DamageMul => 1f + 0.35f * Level(UpgradeType.Damage);
         public float RadiusMul => 1f + 0.2f * Level(UpgradeType.Radius);
         public float ChargeTimeMul => Mathf.Pow(0.75f, Level(UpgradeType.ChargeSpeed));
-        public float ManaCostMul => Mathf.Pow(0.8f, Level(UpgradeType.ManaCost));
-        public float ManaRegenMul => 1f + 0.4f * Level(UpgradeType.ManaRegen);
+        public int Pierce => Level(UpgradeType.Pierce);
+        public float HeadshotMul => HeadFor(Level(UpgradeType.Headshot));
+        public float BlastRadius => BlastFor(Level(UpgradeType.Radius));
         public float ExtraHp => 25f * Level(UpgradeType.Walls);
         public int Shots => 1 + 2 * Level(UpgradeType.Multishot);
         public int ChainTargets => Level(UpgradeType.Chain) == 0 ? 0 : Level(UpgradeType.Chain) + 1;
@@ -128,9 +127,10 @@ namespace WizardTower
         public float MeteorInterval => MeteorFor(Level(UpgradeType.Meteor));
         public float CritChance => 0.12f * Level(UpgradeType.Crit);
         public float LeechHp => Level(UpgradeType.Leech);
-        public float PotionMul => Mathf.Pow(0.7f, Level(UpgradeType.Potions));
         public float SpiritInterval => SpiritFor(Level(UpgradeType.Spirit));
 
+        static float HeadFor(int l) => 2f + 0.75f * l;
+        static float BlastFor(int l) => l == 0 ? 0f : 1.6f + 0.6f * (l - 1);
         static float BurnDpsFor(int l) => l == 0 ? 0f : 0.6f + 0.4f * (l - 1);
         static float FrostFor(int l) => l == 0 ? 0f : 0.35f + 0.15f * (l - 1);
         static int MeteorFor(int l) => l == 0 ? 0 : l == 1 ? 14 : l == 2 ? 10 : 7;

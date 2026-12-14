@@ -418,9 +418,43 @@ public static class WizardTowerBuilder
         var tw = LoadModel("Tower");
         var twb = tw.GetComponentInChildren<MeshFilter>().sharedMesh.bounds;
         Debug.Log($"[Builder] Tower rot={tw.transform.localRotation.eulerAngles} bounds min={twb.min} max={twb.max}");
-        var staff = LoadModel("Staff");
-        var tip = FindDeep(staff.transform, "Tip");
-        Debug.Log("[Builder] Staff tip local=" + (tip ? tip.localPosition.ToString("F3") : "BRAK"));
+        var bowM = LoadModel("Bow");
+        foreach (var n in new[] { "NockTop", "NockBottom", "Rest" })
+        {
+            var e = FindDeep(bowM.transform, n);
+            Debug.Log("[Builder] Bow " + n + " = " + (e ? e.position.ToString("F3") : "BRAK"));
+        }
+    }
+
+    /// <summary>Luk: model + cieciwa (LineRenderer) + komponent Bow. Dziala tak samo w VR i na PC.</summary>
+    static Bow MakeBow(Transform parent, Vector3 pos, Quaternion rot, float scale, bool shadows)
+    {
+        var go = new GameObject("Bow");
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = pos;
+        go.transform.localRotation = rot;
+        go.transform.localScale = Vector3.one * scale;
+        var model = Place("Bow", go.transform, Vector3.zero, Quaternion.identity);
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        foreach (var c in model.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+        foreach (var r in model.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+        var bow = go.AddComponent<Bow>();
+        bow.nockTop = FindDeep(model.transform, "NockTop");
+        bow.nockBottom = FindDeep(model.transform, "NockBottom");
+        bow.rest = FindDeep(model.transform, "Rest");
+        if (!bow.nockTop || !bow.nockBottom || !bow.rest) Debug.LogError("[Builder] Model luku nie ma punktow NockTop/NockBottom/Rest");
+        bow.arrowPrefab = arrowPrefab;
+        var lr = go.AddComponent<LineRenderer>();
+        lr.sharedMaterial = Unlit("BowString", new Color(0.92f, 0.88f, 0.78f));
+        lr.widthMultiplier = shadows ? 0.0055f : 0.0045f;
+        lr.positionCount = 3;
+        lr.useWorldSpace = true;
+        lr.numCapVertices = 2;
+        lr.shadowCastingMode = ShadowCastingMode.Off;
+        lr.SetPositions(new[] { bow.nockTop.position, bow.rest.position, bow.nockBottom.position });
+        bow.stringLine = lr;
+        return bow;
     }
 
     static GameObject LoadModel(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Models}/{name}.fbx");
@@ -550,11 +584,11 @@ public static class WizardTowerBuilder
     }
 
     // ------------------------------------------------------------------ prefabs
-    static GameObject poofPrefab, sparklePrefab, chargeOrbPrefab, flamePrefab, emberPrefab;
+    static GameObject poofPrefab, sparklePrefab, chargeOrbPrefab, flamePrefab, emberPrefab, towerFirePrefab;
     static Explosion explosionPrefab;
     static Fireball fireballPrefab;
+    static Arrow arrowPrefab;
     static Goblin goblinPrefab, brutePrefab, bomberPrefab, bossPrefab;
-    static GameObject potionRedPrefab, potionBluePrefab;
 
     static void CreatePrefabs()
     {
@@ -697,6 +731,46 @@ public static class WizardTowerBuilder
             flamePrefab = SavePrefab(root, "Flame");
         }
 
+        // --- TowerFire (plonaca, uszkodzona wieza: duzy plomien + slup dymu)
+        {
+            var root = new GameObject("TowerFire");
+            PS(root.transform, "Fire", add, ps => Fire(ps, 0.95f, 34f, 1.6f, new Color(2.6f, 1.3f, 0.45f)));
+            PS(root.transform, "Smoke", Fx["Smoke"], ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(2.6f, 4.2f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.4f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.7f, 1.4f);
+                m.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.14f, 0.12f, 0.11f, 0.7f), new Color(0.32f, 0.29f, 0.27f, 0.55f));
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                m.gravityModifier = -0.04f;
+                m.maxParticles = 60;
+                var e = ps.emission; e.rateOverTime = 8f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 14f; sh.radius = 0.2f; sh.rotation = new Vector3(-90, 0, 0);
+                sh.position = new Vector3(0f, 0.4f, 0f);
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.5f, 1f, 2.4f));
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.12f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+                var no = ps.noise; no.enabled = true; no.strength = 0.5f; no.frequency = 0.4f;
+            });
+            PS(root.transform, "Embers", add, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(1f, 2f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(1f, 2.4f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
+                m.startColor = new Color(4f, 1.6f, 0.4f);
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                var e = ps.emission; e.rateOverTime = 10f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 25f; sh.radius = 0.2f; sh.rotation = new Vector3(-90, 0, 0);
+                var no = ps.noise; no.enabled = true; no.strength = 0.8f; no.frequency = 1f;
+            });
+            var tl = AddLight(root.transform, "Light", new Color(1f, 0.5f, 0.2f), 3f, 9f, new Vector3(0, 0.6f, 0.4f));
+            tl.gameObject.AddComponent<Flicker>();
+            towerFirePrefab = SavePrefab(root, "TowerFire");
+        }
+
         // --- Charge orb (ladowanie zaklecia)
         {
             var root = new GameObject("ChargeOrb");
@@ -772,6 +846,31 @@ public static class WizardTowerBuilder
             fireballPrefab = SavePrefab<Fireball>(root, "Fireball");
         }
 
+        // --- Strzala (model z Blendera: nasadka w zerze, grot na +Z)
+        {
+            var root = new GameObject("Arrow");
+            var model = Place("Arrow", root.transform, Vector3.zero, Quaternion.identity);
+            foreach (var c in model.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            var tr = root.AddComponent<TrailRenderer>();
+            tr.sharedMaterial = add;
+            tr.time = 0.28f;
+            tr.widthMultiplier = 0.045f;
+            tr.widthCurve = Curve(0f, 1f, 1f, 0f);
+            tr.colorGradient = Grad((0f, new Color(1f, 0.95f, 0.85f, 0.35f)), (1f, new Color(1f, 0.95f, 0.85f, 0f)));
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.minVertexDistance = 0.08f;
+            tr.emitting = false;
+            var glow = AddLight(root.transform, "Glow", new Color(1f, 0.5f, 0.2f), 1.6f, 3.5f, new Vector3(0f, 0f, 0.7f));
+            glow.enabled = false;
+            var ar = root.AddComponent<Arrow>();
+            ar.trail = tr;
+            ar.glow = glow;
+            var head = FindDeep(model.transform, "Head");
+            if (head) ar.length = Mathf.Max(0.3f, head.position.z);
+            Debug.Log("[Builder] Strzala grot=" + (head ? head.position.ToString("F3") : "BRAK") + " dlugosc=" + ar.length.ToString("F3"));
+            arrowPrefab = SavePrefab<Arrow>(root, "Arrow");
+        }
+
         // --- Goblins
         goblinPrefab = MakeGoblin("Goblin", "Goblin", 1.3f, g =>
         {
@@ -805,9 +904,6 @@ public static class WizardTowerBuilder
             AddLight(g.transform, "Aura", new Color(1f, 0.25f, 0.15f), 2.5f, 6f, new Vector3(0f, 1.1f, 0.5f));
         });
 
-        // --- Potions
-        potionRedPrefab = MakePotion("PotionRed", Potion.Kind.Health, 0.19f);
-        potionBluePrefab = MakePotion("PotionBlue", Potion.Kind.Mana, 0.18f);
         AssetDatabase.SaveAssets();
         Debug.Log("[Builder] Prefaby gotowe");
     }
@@ -831,30 +927,6 @@ public static class WizardTowerBuilder
         g.rockMaterial = Palette["Rock"];
         stats(g);
         return SavePrefab<Goblin>(go, name);
-    }
-
-    static GameObject MakePotion(string model, Potion.Kind kind, float height)
-    {
-        var go = (GameObject)PrefabUtility.InstantiatePrefab(LoadModel(model));
-        go.name = model;
-        var rb = go.AddComponent<Rigidbody>();
-        rb.mass = 0.3f;
-        rb.interpolation = RigidbodyInterpolation.Interpolate;
-        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-        var cap = go.AddComponent<CapsuleCollider>();
-        cap.center = new Vector3(0f, height * 0.5f, 0f);
-        cap.radius = 0.06f;
-        cap.height = height;
-        var grab = go.AddComponent<XRGrabInteractable>();
-        grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
-        grab.useDynamicAttach = true;
-        grab.throwOnDetach = true;
-        var p = go.AddComponent<Potion>();
-        p.kind = kind;
-        p.amount = kind == Potion.Kind.Health ? 35f : 100f;
-        p.neckLocal = new Vector3(0f, height - 0.02f, 0f);
-        p.sparklePrefab = sparklePrefab.GetComponentInChildren<ParticleSystem>();
-        return SavePrefab(go, model);
     }
 
     // ------------------------------------------------------------------ scene
@@ -1073,28 +1145,21 @@ public static class WizardTowerBuilder
 
         var rightCtl = FindDeep(origin.transform, "Right Controller");
         var leftCtl = FindDeep(origin.transform, "Left Controller");
-        var rightVisual = FindDeep(rightCtl, "Right Controller Visual");
-        if (rightVisual) rightVisual.gameObject.SetActive(false);   // prawa reka trzyma rozdzke
+        var leftVisual = FindDeep(leftCtl, "Left Controller Visual");
+        if (leftVisual) leftVisual.gameObject.SetActive(false);     // lewa reka trzyma luk
         foreach (var ctl in new[] { rightCtl, leftCtl })
         {
             var poke = FindDeep(ctl, "Poke Interactor");
             if (poke) poke.gameObject.SetActive(false);              // brak UI do klikania
+            var nearFar = FindDeep(ctl, "Near-Far Interactor");
+            if (nearFar) nearFar.gameObject.SetActive(false);        // nie ma czego lapac - bez promieni z dloni
         }
         FixStarterMaterials();
 
-        var staff = Place("Staff", rightCtl, Vector3.zero, Quaternion.identity);
-        staff.transform.localPosition = new Vector3(0f, -0.01f, 0.02f);
-        staff.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
-        foreach (var r in staff.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
-        var tip = FindDeep(staff.transform, "Tip");
-        var tipEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, tip);
-        tipEmbers.transform.localPosition = Vector3.zero;
-
-        var palm = new GameObject("Palm").transform;
-        palm.SetParent(leftCtl, false);
-        palm.localPosition = new Vector3(0f, -0.02f, 0.07f);
-        var palmEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, palm);
-        palmEmbers.transform.localPosition = Vector3.zero;
+        // punkt chwytu prawej reki (ta naciaga cieciwe)
+        var drawPoint = new GameObject("DrawPoint").transform;
+        drawPoint.SetParent(rightCtl, false);
+        drawPoint.localPosition = new Vector3(0f, -0.01f, 0.03f);
 
         var actions = AssetDatabase.LoadAllAssetsAtPath(StarterAssets + "/XRI Default Input Actions.inputactions")
             .OfType<InputActionReference>().ToList();
@@ -1105,16 +1170,11 @@ public static class WizardTowerBuilder
             return a;
         }
 
-        var rightSpell = rightCtl.gameObject.AddComponent<SpellHand>();
-        rightSpell.trigger = new InputActionProperty(Act("XRI Right Interaction/Activate Value"));
-        rightSpell.castPoint = tip;
-        rightSpell.fireballPrefab = fireballPrefab;
-        rightSpell.chargeOrbPrefab = chargeOrbPrefab;
-        var leftSpell = leftCtl.gameObject.AddComponent<SpellHand>();
-        leftSpell.trigger = new InputActionProperty(Act("XRI Left Interaction/Activate Value"));
-        leftSpell.castPoint = palm;
-        leftSpell.fireballPrefab = fireballPrefab;
-        leftSpell.chargeOrbPrefab = chargeOrbPrefab;
+        // luk trzymany w lewej rece, strzala leci tam, gdzie wskazuje kontroler
+        var vrBow = MakeBow(leftCtl, new Vector3(0f, -0.01f, 0.04f), Quaternion.Euler(0f, 0f, -8f), 1f, true);
+        vrBow.drawAction = new InputActionProperty(Act("XRI Right Interaction/Activate Value"));
+        vrBow.altDrawAction = new InputActionProperty(Act("XRI Right Interaction/Select Value"));
+        vrBow.drawHand = drawPoint;
 
         var cam = origin.GetComponentInChildren<Camera>(true);
         cam.farClipPlane = 1500f;
@@ -1123,22 +1183,16 @@ public static class WizardTowerBuilder
         cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
         cam.gameObject.tag = "MainCamera";
 
-        // --- stol z miksturami
-        var table = Place("PotionTable", gameplay, new Vector3(-1.95f, 9.0f, 1.1f), Quaternion.Euler(0f, 90f, 0f));
-        var tbc = table.AddComponent<MeshCollider>();
-        tbc.sharedMesh = table.GetComponentInChildren<MeshFilter>().sharedMesh;
-        table.AddComponent<PassThrough>();
-        float[] xs = { -0.22f, -0.07f, 0.08f, 0.23f };
-        for (int i = 0; i < xs.Length; i++)
-        {
-            var local = new Vector3(xs[i], 0.885f, i % 2 == 0 ? 0.05f : -0.06f);
-            var pos = table.transform.TransformPoint(local);
-            var pot = (GameObject)PrefabUtility.InstantiatePrefab(i % 2 == 0 ? potionRedPrefab : potionBluePrefab, gameplay);
-            pot.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, R(0, 360), 0f));
-        }
+        // --- kolczan ze strzalami oparty o mur
+        var quiver = Place("Quiver", gameplay, new Vector3(-2.35f, 9.0f, -0.55f), Quaternion.Euler(10f, 35f, 8f));
+        quiver.AddComponent<PassThrough>();
 
         // --- tablica HUD
+        TextUtil.Body = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Inter-SemiBold.ttf");
+        TextUtil.Title = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Cinzel-Bold.ttf");
         var hud = BuildHud(gameplay);
+        hud.bodyFont = TextUtil.Body;
+        hud.titleFont = TextUtil.Title;
 
         // --- kula startowa
         var orbGo = new GameObject("StartOrb");
@@ -1190,42 +1244,32 @@ public static class WizardTowerBuilder
         gm.startOrb = startOrb;
         gm.ground = islandCol;
         gm.towerCenter = tower.transform;
-        gm.hands = new[] { tip, palm };
+        gm.hands = new[] { drawPoint, vrBow.rest };
         gm.fireballPrefab = fireballPrefab;
         gm.explosionPrefab = explosionPrefab;
         gm.fxMaterial = Fx["Add"];
         gm.burnFxPrefab = flamePrefab;
+        gm.towerFirePrefab = towerFirePrefab;
 
-        // --- tryb PC: rozdzka w kadrze kamery, sterowanie mysza
-        var pcStaffRoot = new GameObject("PcStaff").transform;
-        pcStaffRoot.SetParent(cam.transform, false);
-        pcStaffRoot.localPosition = new Vector3(0.3f, -0.36f, 0.34f);
-        pcStaffRoot.localRotation = Quaternion.LookRotation(new Vector3(-0.12f, 0.22f, 0.6f).normalized);
-        var pcStaff = Place("Staff", pcStaffRoot, Vector3.zero, Quaternion.identity);
-        pcStaff.transform.localPosition = Vector3.zero;
-        pcStaff.transform.localRotation = Quaternion.identity;
-        foreach (var r in pcStaff.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
-        var pcTip = FindDeep(pcStaff.transform, "Tip");
-        var pcEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, pcTip);
-        pcEmbers.transform.localPosition = Vector3.zero;
-        AddLight(pcTip, "TipLight", new Color(1f, 0.55f, 0.25f), 0.6f, 1.5f, Vector3.zero);
-        var pcSpell = pcStaffRoot.gameObject.AddComponent<SpellHand>();
-        pcSpell.trigger = new InputActionProperty(new InputAction("PcCast", InputActionType.Button, "<Mouse>/leftButton"));
-        pcSpell.castPoint = pcTip;
-        pcSpell.fireballPrefab = fireballPrefab;
-        pcSpell.chargeOrbPrefab = chargeOrbPrefab;
-        pcSpell.aimCamera = cam;
-        pcStaffRoot.gameObject.SetActive(false);
+        // --- tryb PC: luk w kadrze kamery (lewa strona, lekko pochylony), LPM naciaga
+        var pcBowRoot = new GameObject("PcBow").transform;
+        pcBowRoot.SetParent(cam.transform, false);
+        pcBowRoot.localPosition = new Vector3(-0.2f, -0.075f, 0.52f);
+        pcBowRoot.localRotation = Quaternion.Euler(0f, 9f, -11f);
+        var pcBow = MakeBow(pcBowRoot, Vector3.zero, Quaternion.identity, 0.46f, false);
+        pcBow.drawAction = new InputActionProperty(new InputAction("PcDraw", InputActionType.Button, "<Mouse>/leftButton"));
+        pcBow.aimCamera = cam;
+        pcBowRoot.gameObject.SetActive(false);
 
         var pcGo = new GameObject("PcPlayer");
         pcGo.transform.SetParent(gameplay, false);
         var pc = pcGo.AddComponent<PcPlayer>();
         pc.cam = cam;
-        pc.staffRoot = pcStaffRoot;
-        pc.spell = pcSpell;
+        pc.bowRoot = pcBowRoot;
+        pc.bow = pcBow;
         pc.standPos = PlayerPos;
         // x, promien, z: stol z miksturami, tablica, wiezyczka
-        pc.obstacles = new[] { new Vector3(-1.95f, 0.75f, 1.1f), new Vector3(1.95f, 0.5f, 2.2f), new Vector3(0f, 1.7f, -3.55f) };
+        pc.obstacles = new[] { new Vector3(-2.35f, 0.35f, -0.55f), new Vector3(1.95f, 0.5f, 2.2f), new Vector3(0f, 1.7f, -3.55f) };
         pcGo.SetActive(false);
 
         var uiGo = new GameObject("ScreenUI");
@@ -1357,31 +1401,31 @@ public static class WizardTowerBuilder
             return b;
         }
 
-        Box("Post", boardRoot, new Vector3(0f, 0.55f, 0.06f), new Vector3(0.08f, 1.1f, 0.08f), Palette["WoodDark"]);
-        Box("Board", boardRoot, new Vector3(0f, 1.36f, 0f), new Vector3(1.08f, 0.74f, 0.05f), Palette["WoodDark"]);
-        Box("FrameTop", boardRoot, new Vector3(0f, 1.74f, -0.01f), new Vector3(1.16f, 0.05f, 0.07f), Palette["Wood"]);
-        Box("FrameBottom", boardRoot, new Vector3(0f, 0.98f, -0.01f), new Vector3(1.16f, 0.05f, 0.07f), Palette["Wood"]);
-        Box("FrameL", boardRoot, new Vector3(-0.565f, 1.36f, -0.01f), new Vector3(0.05f, 0.8f, 0.07f), Palette["Wood"]);
-        Box("FrameR", boardRoot, new Vector3(0.565f, 1.36f, -0.01f), new Vector3(0.05f, 0.8f, 0.07f), Palette["Wood"]);
+        Box("Post", boardRoot, new Vector3(0f, 0.62f, 0.06f), new Vector3(0.08f, 1.24f, 0.08f), Palette["WoodDark"]);
+        Box("Board", boardRoot, new Vector3(0f, 1.46f, 0f), new Vector3(0.9f, 0.48f, 0.05f), Palette["WoodDark"]);
+        Box("FrameTop", boardRoot, new Vector3(0f, 1.71f, -0.01f), new Vector3(0.98f, 0.05f, 0.07f), Palette["Wood"]);
+        Box("FrameBottom", boardRoot, new Vector3(0f, 1.21f, -0.01f), new Vector3(0.98f, 0.05f, 0.07f), Palette["Wood"]);
+        Box("FrameL", boardRoot, new Vector3(-0.465f, 1.46f, -0.01f), new Vector3(0.05f, 0.54f, 0.07f), Palette["Wood"]);
+        Box("FrameR", boardRoot, new Vector3(0.465f, 1.46f, -0.01f), new Vector3(0.05f, 0.54f, 0.07f), Palette["Wood"]);
+        Box("Divider", boardRoot, new Vector3(0f, 1.39f, -0.03f), new Vector3(0.008f, 0.2f, 0.01f), Palette["Wood"]);
 
         var parchment = new Color(0.98f, 0.92f, 0.75f);
         var gold = new Color(1f, 0.8f, 0.35f);
         float z = -0.03f;
-        TextMesh T(string text, Vector3 lp, float h, Color c, TextAnchor a)
+        TextMesh T(string text, Vector3 lp, float h, Color c, TextAnchor a, bool title = false)
         {
-            var tm = TextUtil.Make(boardRoot, text, h, c, a);
+            var tm = TextUtil.Make(boardRoot, text, h, c, a, title);
             tm.transform.localPosition = new Vector3(lp.x, lp.y, z);
             return tm;
         }
 
         var hud = boardRoot.gameObject.AddComponent<HudBoard>();
         hud.boardRoot = boardRoot.gameObject;
-        T("Wieża Czarodzieja", new Vector3(0f, 1.655f, 0f), 0.06f, gold, TextAnchor.MiddleCenter);
-        hud.waveText = T("Fala  -", new Vector3(-0.47f, 1.56f, 0f), 0.05f, parchment, TextAnchor.MiddleLeft);
-        hud.scoreText = T("Wynik  0", new Vector3(0.02f, 1.56f, 0f), 0.05f, parchment, TextAnchor.MiddleLeft);
-        hud.hpText = T("Wieża  100", new Vector3(-0.47f, 1.465f, 0f), 0.04f, parchment, TextAnchor.MiddleLeft);
-        hud.manaText = T("Mana  100", new Vector3(-0.47f, 1.295f, 0f), 0.04f, parchment, TextAnchor.MiddleLeft);
-        hud.bestText = T("Rekord  0", new Vector3(-0.47f, 1.07f, 0f), 0.04f, gold, TextAnchor.MiddleLeft);
+        T("Wieża Łucznika", new Vector3(0f, 1.62f, 0f), 0.058f, gold, TextAnchor.MiddleCenter, true);
+        T("FALA", new Vector3(-0.21f, 1.5f, 0f), 0.032f, gold * 0.9f, TextAnchor.MiddleCenter, true);
+        T("WYNIK", new Vector3(0.21f, 1.5f, 0f), 0.032f, gold * 0.9f, TextAnchor.MiddleCenter, true);
+        hud.waveText = T("-", new Vector3(-0.21f, 1.37f, 0f), 0.1f, parchment, TextAnchor.MiddleCenter);
+        hud.scoreText = T("0", new Vector3(0.21f, 1.37f, 0f), 0.1f, parchment, TextAnchor.MiddleCenter);
 
         Transform Bar(string n, float y, Material fill, out Renderer fillR)
         {
@@ -1394,10 +1438,6 @@ public static class WizardTowerBuilder
             return pivot;
         }
 
-        hud.hpFill = Bar("Hp", 1.405f, Fx["BarFill"], out var hpR);
-        hud.hpFillRenderer = hpR;
-        hud.manaFill = Bar("Mana", 1.235f, Fx["ManaFill"], out _);
-        T("Rozdzka i lewa dlon: spust", new Vector3(-0.47f, 1.155f, 0f), 0.028f, parchment * 0.85f, TextAnchor.MiddleLeft);
 
         // duzy napis nad polem bitwy
         var big = new GameObject("BigMessage").transform;
@@ -1405,7 +1445,7 @@ public static class WizardTowerBuilder
         big.position = new Vector3(0f, 13.4f, 11f);
         var bf = big.position - eye; bf.y = 0f;
         big.rotation = Quaternion.LookRotation(bf.normalized);
-        hud.bigText = TextUtil.Make(big, "Wieża Czarodzieja", 0.85f, gold, TextAnchor.MiddleCenter);
+        hud.bigText = TextUtil.Make(big, "Wieża Łucznika", 0.85f, gold, TextAnchor.MiddleCenter, true);
         hud.subText = TextUtil.Make(big, "", 0.3f, Color.white, TextAnchor.UpperCenter);
         hud.subText.transform.localPosition = new Vector3(0f, -0.6f, 0f);
 
@@ -1416,10 +1456,9 @@ public static class WizardTowerBuilder
         var inf = info.position - eye; inf.y = 0f;
         info.rotation = Quaternion.LookRotation(inf.normalized);
         var txt = TextUtil.Make(info,
-            "SPUST - ładuj kulę ognia, puść aby rzucić\n" +
-            "Machnij ręką = mocniejszy i dalszy rzut\n" +
-            "GRIP - złap miksturę i przyłóż do ust\n" +
-            "Czerwona leczy wieżę, niebieska daje manę",
+            "Lewa ręka trzyma łuk\n" +
+            "Prawą złap cięciwę (spust), naciągnij i puść\n" +
+            "MENU - pauza",
             0.032f, parchment, TextAnchor.LowerCenter);
         txt.lineSpacing = 1.1f;
         hud.menuInfo = info.gameObject;

@@ -79,7 +79,6 @@ namespace WizardTower
         {
             if (c.GetComponentInParent<XROrigin>()) return true;
             if (c.GetComponentInParent<Fireball>()) return true;
-            if (c.GetComponentInParent<Potion>()) return true;
             if (c.GetComponentInParent<PassThrough>()) return true;
             var g = c.GetComponentInParent<Goblin>();
             return g && g.IsDead;
@@ -131,7 +130,7 @@ namespace WizardTower
             foreach (var c in Physics.OverlapSphere(p, r, ~0, QueryTriggerInteraction.Ignore))
             {
                 var rb = c.attachedRigidbody;
-                if (rb && !rb.isKinematic && !rb.GetComponent<Potion>())
+                if (rb && !rb.isKinematic)
                     rb.AddExplosionForce(6f + 6f * charge, p, r, 1.2f, ForceMode.Impulse);
             }
             if (kills >= 2 && gm) gm.AddCombo(kills, p);

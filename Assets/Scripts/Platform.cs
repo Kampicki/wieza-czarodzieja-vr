@@ -8,12 +8,14 @@ namespace WizardTower
     /// Po starcie sprawdza, czy sa podlaczone gogle VR.
     /// Tak  -> tryb VR (kontrolery, kula startowa, tablica na wiezy).
     /// Nie  -> tryb PC (mysz + klawiatura, menu glowne i HUD na ekranie).
-    /// Argumenty: -pc (wymus PC), -xrsim (symulator XR zamiast trybu PC).
+    /// Argumenty: -pc (wymus PC), -xrsim (symulator XR zamiast trybu PC), -vrshots (zrzuty z widoku VR).
     /// </summary>
     public class Platform : MonoBehaviour
     {
         public static bool IsVR { get; private set; }
         public static bool Ready { get; private set; }
+        /// <summary>Testy: wymus tryb VR bez gogli.</summary>
+        public static bool ForceVR;
 
         [Tooltip("Obiekty tylko dla VR (kontrolery, kula startowa, napisy w swiecie)")]
         public GameObject[] vrOnly;
@@ -39,14 +41,16 @@ namespace WizardTower
             }
 
             bool sim = HasArg("-xrsim");
-            bool forcePc = HasArg("-pc");
-            IsVR = !forcePc && (XRSettings.isDeviceActive || sim);
+            bool vrShots = HasArg("-vrshots");   // zrzuty ekranu z widoku gogli (bez gogli)
+            bool forcePc = HasArg("-pc") && !vrShots;
+            IsVR = ForceVR || vrShots || (!forcePc && (XRSettings.isDeviceActive || sim));
             if (sim && simulatorPrefab) Instantiate(simulatorPrefab);
 
             foreach (var g in vrOnly) if (g) g.SetActive(IsVR);
+            if (IsVR && !GetComponent<VrControls>()) gameObject.AddComponent<VrControls>();
             if (pcPlayer)
             {
-                if (IsVR && pcPlayer.staffRoot) pcPlayer.staffRoot.gameObject.SetActive(false);
+                if (IsVR && pcPlayer.bowRoot) pcPlayer.bowRoot.gameObject.SetActive(false);
                 pcPlayer.gameObject.SetActive(!IsVR);
                 if (!IsVR) pcPlayer.Activate();
             }

@@ -41,16 +41,17 @@ public class GameplaySmokeTest
             Assert.Greater(Vector3.Distance(startPos, g.transform.position), 1f, "Goblin nie idzie");
             Assert.Less(g.transform.position.magnitude, startPos.magnitude, "Goblin nie idzie w strone wiezy");
 
-            // rzut kula ognia z wiezy
-            var hand = Object.FindFirstObjectByType<SpellHand>(FindObjectsInactive.Include);
-            Assert.IsNotNull(hand.fireballPrefab);
+            // strzal z luku z wiezy
+            var bow = Object.FindFirstObjectByType<Bow>(FindObjectsInactive.Include);
+            Assert.IsNotNull(bow, "Brak luku w scenie");
+            Assert.IsNotNull(bow.arrowPrefab, "Luk nie ma prefabu strzaly");
             var from = new Vector3(0f, 10.6f, 0.5f);
             var dir = (g.AimPoint - from).normalized;
-            var fb = Object.Instantiate(hand.fireballPrefab, from, Quaternion.LookRotation(dir));
-            fb.Launch(dir * 25f, 1f, g);
+            var arrow = Object.Instantiate(bow.arrowPrefab, from, Quaternion.LookRotation(dir));
+            arrow.Launch(dir * 45f, 1f, 1f, g);
             float t = 0f;
             while (g && !g.IsDead && t < 4f) { t += Time.deltaTime; yield return null; }
-            Assert.IsTrue(!g || g.IsDead, "Kula ognia nie zabila goblina. Trafila: " + Fireball.LastHit + " @ " + Fireball.ExplodedAt + " po " + Fireball.ExplodedAge + "s" + " goblin @ " + (g ? g.transform.position.ToString() : "-"));
+            Assert.IsTrue(!g || g.IsDead, "Strzala nie zabila goblina. Trafila: " + Arrow.LastHit + " goblin @ " + (g ? g.transform.position.ToString() : "-"));
             Assert.Greater(gm.Score, 0, "Brak punktow za zabicie");
 
             // goblin przy wiezy zadaje obrazenia
@@ -58,11 +59,6 @@ public class GameplaySmokeTest
             g2.transform.position = new Vector3(0f, 0f, 6f);
             yield return new WaitForSeconds(4f);
             Assert.Less(gm.TowerHp, gm.MaxHp, "Goblin nie atakuje wiezy");
-
-            // mikstura leczy
-            float before = gm.TowerHp;
-            gm.DrinkPotion(Potion.Kind.Health, 35f);
-            Assert.Greater(gm.TowerHp, before);
 
             yield return new WaitForSeconds(0.5f);
             Assert.IsEmpty(errors, "Wyjatki w skryptach gry:\n" + string.Join("\n---\n", errors));

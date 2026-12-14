@@ -55,7 +55,7 @@ namespace WizardTower
                 var m = new Material(sh);
                 m.SetColor("_BaseColor", d.color);
                 m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", d.color * 2.2f);
+                m.SetColor("_EmissionColor", d.color * 0.85f);
                 vis.GetComponent<MeshRenderer>().sharedMaterial = m;
             }
             var l = new GameObject("Light").AddComponent<Light>();
@@ -71,7 +71,7 @@ namespace WizardTower
             label.localPosition = Vector3.up * 0.2f;
             Vector3 away = pos - lookFrom; away.y = 0f;
             label.rotation = Quaternion.LookRotation(away.sqrMagnitude > 0.001f ? away.normalized : Vector3.forward);
-            var title = TextUtil.Make(label, d.name + (d.max > 1 ? "  " + next + "/" + d.max : ""), 0.045f, Color.Lerp(d.color, Color.white, 0.45f), TextAnchor.LowerCenter);
+            var title = TextUtil.Make(label, d.name + (d.max > 1 ? "  " + next + "/" + d.max : ""), 0.045f, Color.Lerp(d.color, Color.white, 0.45f), TextAnchor.LowerCenter, true);
             title.transform.localPosition = new Vector3(0f, 0.06f, 0f);
             var desc = TextUtil.Make(label, Plain(d.desc(next)), 0.026f, new Color(1f, 1f, 1f, 0.85f), TextAnchor.LowerCenter);
             desc.transform.localPosition = Vector3.zero;

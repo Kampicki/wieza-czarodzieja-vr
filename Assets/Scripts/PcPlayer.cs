@@ -5,14 +5,14 @@ using UnityEngine.InputSystem;
 namespace WizardTower
 {
     /// <summary>
-    /// Sterowanie na PC: mysz = rozgladanie, LPM = laduj/rzucaj kule ognia, WASD = chodzenie po szczycie wiezy,
-    /// Q/E = mikstury. W menu kamera kraży wokol wiezy, po "Graj" przelatuje na szczyt.
+    /// Sterowanie na PC: mysz = rozgladanie, LPM = naciagnij/strzel z luku, WASD = chodzenie po szczycie wiezy,
+    /// ESC = pauza. W menu kamera kraży wokol wiezy, po "Graj" przelatuje na szczyt.
     /// </summary>
     public class PcPlayer : MonoBehaviour
     {
         public Camera cam;
-        public Transform staffRoot;
-        public SpellHand spell;
+        public Transform bowRoot;
+        public Bow bow;
         public Vector3 standPos = new Vector3(0f, 9f, 1.6f);
         public float eyeHeight = 1.65f;
         public float walkRadius = 3.3f;
@@ -22,10 +22,11 @@ namespace WizardTower
         public Vector3 orbitCenter = new Vector3(0f, 7f, 0f);
 
         public static float Sensitivity = 1f;
+        public static float BaseFov = 72f;
         public bool Paused { get; set; }
         public bool Flying => flyT >= 0f;
 
-        float yaw, pitch = 8f, orbitAngle = 205f, bobT, bob, flyT = -1f, recoil, swayX, swayY, chargeLift;
+        float yaw, pitch = 8f, orbitAngle = 205f, bobT, bob, flyT = -1f, recoil, swayX, swayY, chargeLift, zoom;
         Vector3 feet, flyFromPos;
         Quaternion flyFromRot;
         Vector3 staffPos;
@@ -37,16 +38,17 @@ namespace WizardTower
         public void Activate()
         {
             Sensitivity = PlayerPrefs.GetFloat("pc_sens", 1f);
-            cam.fieldOfView = PlayerPrefs.GetFloat("pc_fov", 72f);
+            BaseFov = PlayerPrefs.GetFloat("pc_fov", 72f);
+            cam.fieldOfView = BaseFov;
             // bez gogli kamera nie moze byc sterowana przez sledzenie glowy
             foreach (var b in cam.GetComponents<Behaviour>())
                 if (b.GetType().Name.Contains("TrackedPoseDriver")) b.enabled = false;
-            if (staffRoot)
+            if (bowRoot)
             {
-                staffPos = staffRoot.localPosition;
-                staffRot = staffRoot.localRotation;
+                staffPos = bowRoot.localPosition;
+                staffRot = bowRoot.localRotation;
             }
-            if (spell) spell.OnCast += c => recoil = 0.6f + 0.6f * c;
+            if (bow) bow.OnShot += c => recoil = 0.5f + 0.6f * c;
             feet = standPos;
             active = true;
             PlaceOrbit(0f);
@@ -93,8 +95,8 @@ namespace WizardTower
 
             float udt = Time.unscaledDeltaTime;
             bool control = st == GameState.Playing && !Paused && flyT < 0f;
-            if (spell) spell.inputEnabled = control;
-            if (staffRoot) staffRoot.gameObject.SetActive(st != GameState.Menu && flyT < 0f);
+            if (bow) bow.inputEnabled = control;
+            if (bowRoot) bowRoot.gameObject.SetActive(st != GameState.Menu && flyT < 0f);
 
             if (flyT >= 0f)
             {
@@ -148,8 +150,6 @@ namespace WizardTower
                         Constrain();
                     }
 
-                    if (kb.qKey.wasPressedThisFrame || kb.digit1Key.wasPressedThisFrame) Drink(Potion.Kind.Health);
-                    if (kb.eKey.wasPressedThisFrame || kb.digit2Key.wasPressedThisFrame) Drink(Potion.Kind.Mana);
                 }
             }
 
@@ -157,17 +157,20 @@ namespace WizardTower
             bob = Mathf.Lerp(bob, moving ? Mathf.Sin(bobT) * 0.035f : 0f, dt * 10f);
             cam.transform.SetPositionAndRotation(feet + Vector3.up * (eyeHeight + bob), Quaternion.Euler(pitch, yaw, 0f));
 
-            // rozdzka w kadrze: kolysanie, uniesienie przy ladowaniu, odrzut przy rzucie
-            if (staffRoot)
+            // luk w kadrze: kolysanie, przy naciaganiu idzie do srodka i lekko przybliza widok, odrzut przy strzale
+            float draw = bow ? bow.Draw : 0f;
+            zoom = Mathf.Lerp(zoom, draw, dt * 8f);
+            cam.fieldOfView = BaseFov - 9f * zoom;
+            if (bowRoot)
             {
                 swayX = Mathf.Lerp(swayX, Mathf.Clamp(-look.x * 0.004f, -0.05f, 0.05f), dt * 8f);
                 swayY = Mathf.Lerp(swayY, Mathf.Clamp(-look.y * 0.004f, -0.05f, 0.05f), dt * 8f);
-                float charge = spell && spell.IsCharging ? spell.Charge : 0f;
-                chargeLift = Mathf.Lerp(chargeLift, charge, dt * 10f);
+                chargeLift = Mathf.Lerp(chargeLift, bow && bow.IsDrawing ? 1f : 0f, dt * 10f);
                 recoil = Mathf.MoveTowards(recoil, 0f, dt * 4f);
                 float walk = moving ? Mathf.Sin(bobT * 0.5f) * 0.012f : 0f;
-                staffRoot.localPosition = staffPos + new Vector3(swayX - chargeLift * 0.06f + walk, swayY + chargeLift * 0.05f + Mathf.Abs(walk), -recoil * 0.09f);
-                staffRoot.localRotation = staffRot * Quaternion.Euler(-recoil * 14f - chargeLift * 6f, chargeLift * -5f, swayX * 120f);
+                float shake = draw > 0.95f ? Mathf.Sin(Time.time * 37f) * 0.0015f : 0f;
+                bowRoot.localPosition = staffPos + new Vector3(swayX + chargeLift * 0.06f + walk + shake, swayY + chargeLift * 0.02f + Mathf.Abs(walk), chargeLift * 0.03f - recoil * 0.06f);
+                bowRoot.localRotation = staffRot * Quaternion.Euler(-recoil * 9f, chargeLift * -4f, swayX * 120f - chargeLift * 5f);
             }
         }
 
@@ -192,17 +195,6 @@ namespace WizardTower
                     if (d.magnitude < o.y) flat = c + (d.sqrMagnitude > 1e-6f ? d.normalized : Vector2.up) * o.y;
                 }
             feet = new Vector3(flat.x, standPos.y, flat.y);
-        }
-
-        void Drink(Potion.Kind k)
-        {
-            var mouth = cam.transform.position - cam.transform.up * 0.1f + cam.transform.forward * 0.2f;
-            if (!Potion.DrinkFirst(k, mouth))
-            {
-                Sfx.Play(Sfx.Id.Fizzle, mouth, 0.5f, 1f, 0f);
-                var gm = GameManager.I;
-                if (gm && gm.screen) gm.screen.Toast(k == Potion.Kind.Health ? "Czerwona mikstura jeszcze się warzy..." : "Niebieska mikstura jeszcze się warzy...");
-            }
         }
     }
 }

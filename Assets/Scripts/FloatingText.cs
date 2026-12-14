@@ -42,24 +42,28 @@ namespace WizardTower
 
     public static class TextUtil
     {
-        static Font font;
+        static Font legacy;
+        /// <summary>Czcionki napisow w swiecie (Inter / Cinzel) - ustawia je builder i HudBoard.</summary>
+        public static Font Body, Title;
 
         public static Font Font
         {
             get
             {
-                if (!font) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                return font;
+                if (Body) return Body;
+                if (!legacy) legacy = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                return legacy;
             }
         }
 
         /// <summary>Tworzy TextMesh o zadanej wysokosci linii (w metrach).</summary>
-        public static TextMesh Make(Transform parent, string text, float lineHeight, Color color, TextAnchor anchor)
+        public static TextMesh Make(Transform parent, string text, float lineHeight, Color color, TextAnchor anchor, bool title = false)
         {
+            var f = title && Title ? Title : Font;
             var go = new GameObject("Text");
             go.transform.SetParent(parent, false);
             var tm = go.AddComponent<TextMesh>();
-            tm.font = Font;
+            tm.font = f;
             tm.fontSize = 96;
             tm.characterSize = lineHeight * 10f / tm.fontSize;
             tm.anchor = anchor;
@@ -67,7 +71,7 @@ namespace WizardTower
             tm.color = color;
             tm.text = text;
             var mr = go.GetComponent<MeshRenderer>();
-            mr.sharedMaterial = Font.material;
+            mr.sharedMaterial = f.material;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return tm;
         }

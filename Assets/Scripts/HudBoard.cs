@@ -3,53 +3,48 @@ using UnityEngine;
 namespace WizardTower
 {
     /// <summary>
-    /// Drewniana tablica na wiezy + duzy napis nad polem bitwy.
+    /// Drewniana tablica na wiezy (fala i wynik) + duzy napis nad polem bitwy.
     /// Wszystkie elementy tworzy skrypt budujacy scene (WizardTowerBuilder).
+    /// Stanu wiezy nie ma na tablicy - widac go po samej wiezy (TowerFire).
     /// </summary>
     public class HudBoard : MonoBehaviour
     {
-        public TextMesh waveText, scoreText, bestText, hpText, manaText;
-        public Transform hpFill, manaFill;
-        public Renderer hpFillRenderer;
+        public TextMesh waveText, scoreText;
         public TextMesh bigText, subText;
         public GameObject menuInfo;
         public GameObject boardRoot;
+        [Tooltip("Czcionki napisow w swiecie (tablica, kule ulepszen, liczby obrazen)")]
+        public Font bodyFont, titleFont;
 
         float msgTimer, msgDuration, damageFlash;
-        Color bigColor = new Color(1f, 0.86f, 0.45f);
-        Color subColor = new Color(1f, 1f, 1f);
-        MaterialPropertyBlock mpb;
+        readonly Color bigColor = new Color(1f, 0.86f, 0.45f);
+        readonly Color subColor = new Color(1f, 0.97f, 0.9f);
+        readonly Color numColor = new Color(0.98f, 0.92f, 0.75f);
 
-        void Awake() => mpb = new MaterialPropertyBlock();
+        void Awake()
+        {
+            if (bodyFont) TextUtil.Body = bodyFont;
+            if (titleFont) TextUtil.Title = titleFont;
+        }
 
         void Update()
         {
             var gm = GameManager.I;
             if (!gm) return;
 
-            float hp = gm.TowerHp / gm.MaxHp;
-            float mana = gm.Mana / gm.maxMana;
-            if (hpFill) hpFill.localScale = new Vector3(Mathf.Max(0.001f, hp), 1f, 1f);
-            if (manaFill) manaFill.localScale = new Vector3(Mathf.Max(0.001f, mana), 1f, 1f);
-            if (hpText) hpText.text = "Wieża  " + Mathf.CeilToInt(gm.TowerHp);
-            if (manaText) manaText.text = "Mana  " + Mathf.FloorToInt(gm.Mana);
-            if (waveText) waveText.text = gm.State == GameState.Menu ? "Fala  -" : "Fala  " + gm.Wave;
-            if (scoreText) scoreText.text = "Wynik  " + gm.Score;
-            if (bestText) bestText.text = "Rekord  " + gm.Best;
+            if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave.ToString();
+            if (scoreText) scoreText.text = gm.Score.ToString();
 
-            damageFlash = Mathf.MoveTowards(damageFlash, 0f, Time.deltaTime * 3f);
-            if (hpFillRenderer)
-            {
-                Color c = Color.Lerp(new Color(0.9f, 0.15f, 0.1f), new Color(0.3f, 0.9f, 0.3f), hp);
-                c = Color.Lerp(c, Color.white, damageFlash);
-                hpFillRenderer.GetPropertyBlock(mpb);
-                mpb.SetColor("_BaseColor", c);
-                hpFillRenderer.SetPropertyBlock(mpb);
-            }
+            // trafienie w wieze: liczby na tablicy na chwile czerwienieja
+            damageFlash = Mathf.MoveTowards(damageFlash, 0f, Time.unscaledDeltaTime * 2.5f);
+            var nc = Color.Lerp(numColor, new Color(1f, 0.3f, 0.2f), damageFlash);
+            if (waveText) waveText.color = nc;
+            if (scoreText) scoreText.color = nc;
 
+            // czas bez skalowania: napis "Pauza" ma byc widoczny, gdy gra stoi
             if (msgDuration > 0f)
             {
-                msgTimer += Time.deltaTime;
+                msgTimer += Time.unscaledDeltaTime;
                 float a = Mathf.Clamp01(msgTimer / 0.25f) * Mathf.Clamp01((msgDuration - msgTimer) / 0.5f);
                 SetAlpha(a);
                 if (msgTimer >= msgDuration)
@@ -85,7 +80,7 @@ namespace WizardTower
         public void ShowMenu()
         {
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
-            Sticky("Wieża Czarodzieja", "Dotknij magicznej kuli, aby zacząć");
+            Sticky("Wieża Łucznika", "Dotknij kuli albo ją zestrzel, aby zacząć");
         }
 
         public void ShowPlaying()
@@ -96,8 +91,8 @@ namespace WizardTower
         public void ShowGameOver(bool record)
         {
             var gm = GameManager.I;
-            Sticky("Wieża padła!", (record ? "NOWY REKORD!  " : "") + "Wynik: " + gm.Score + "   Fala: " + gm.Wave +
-                                   "\nDotknij kuli, aby zagrać jeszcze raz");
+            Sticky("Wieża padła", (record ? "Nowy rekord!   " : "") + "Wynik " + gm.Score + "   Fala " + gm.Wave +
+                                  "\nDotknij kuli, aby zagrać jeszcze raz");
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
         }
 
