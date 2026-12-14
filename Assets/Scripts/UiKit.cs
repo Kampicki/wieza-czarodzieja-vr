@@ -509,6 +509,58 @@ namespace WizardTower
             return bg.rectTransform;
         }
 
+        /// <summary>
+        /// Przycisk kontrolera VR jak na Quescie: okragly z litera (A/B/X/Y), MENU = trzy kreski,
+        /// dluzsza nazwa (SPUST, GRIP) = pigulka.
+        /// </summary>
+        public static RectTransform VrButton(Transform parent, string key, float h = 38f, int fontSize = 20)
+        {
+            bool round = key.Length == 1 || key == "MENU";
+            float w = round ? h : Mathf.Max(h, 26f + key.Length * fontSize * 0.66f);
+            var bg = Img(parent, "Btn_" + key, round ? Circle : Rounded, Color.white, !round, 4f);
+            bg.rectTransform.sizeDelta = new Vector2(w, h);
+            bg.Gradient(new Color(0.24f, 0.23f, 0.28f, 0.98f), new Color(0.07f, 0.065f, 0.09f, 0.98f));
+            bg.Shadowed(2f, 0.55f);
+            if (round)
+            {
+                var ring = Img(bg.transform, "Ring", Ring, new Color(1f, 0.82f, 0.48f, 0.9f));
+                ring.rectTransform.Stretch();
+            }
+            else
+            {
+                var kf = Img(bg.transform, "Frame", Frame, new Color(1f, 0.82f, 0.48f, 0.8f), true, 4f);
+                kf.rectTransform.Stretch();
+            }
+            if (key == "MENU")
+            {
+                for (int i = -1; i <= 1; i++)
+                {
+                    var bar = Img(bg.transform, "Bar", Rounded, GoldLight, true, 8f);
+                    bar.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, i * h * 0.15f), new Vector2(h * 0.42f, Mathf.Max(2f, h * 0.075f)));
+                }
+            }
+            else
+            {
+                var t = Txt(bg.transform, "K", key, fontSize, GoldLight, TextAnchor.MiddleCenter).Display();
+                t.rectTransform.Stretch();
+            }
+            return bg.rectTransform;
+        }
+
+        /// <summary>Wiersz podpowiedzi: przycisk (VR) albo klawisz (PC) + opis.</summary>
+        public static RectTransform HintRow(Transform parent, string key, bool vr, string text, Vector2 anchor, Vector2 pos, float h = 34f, int fontSize = 20, Color? color = null)
+        {
+            var row = Rect("Hint_" + key, parent);
+            row.Place(anchor, pos, new Vector2(700f, h), new Vector2(0f, 0.5f));
+            var g = vr ? VrButton(row, key, h, Mathf.RoundToInt(h * 0.5f)) : KeyCap(row, key, Vector2.zero, new Vector2(0f, 0.5f), h, Mathf.RoundToInt(h * 0.5f));
+            g.anchorMin = g.anchorMax = g.pivot = new Vector2(0f, 0.5f);
+            g.anchoredPosition = Vector2.zero;
+            var t = Txt(row, "T", text, fontSize, color ?? Parchment, TextAnchor.MiddleLeft);
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(g.sizeDelta.x + 12f, 0f), new Vector2(640f, h), new Vector2(0f, 0.5f));
+            return row;
+        }
+
         public static CanvasGroup Group(this RectTransform rt)
         {
             var g = rt.gameObject.GetComponent<CanvasGroup>();

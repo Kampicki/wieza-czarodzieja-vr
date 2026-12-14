@@ -47,7 +47,7 @@ namespace WizardTower
             dummies.Clear();
             var gm = GameManager.I;
             if (gm && gm.screen) gm.screen.HideTutorial();
-            if (gm && gm.hud && Platform.IsVR && Step > 0) gm.hud.Message("", "", 0.01f);
+            VrTutorialPanel.Hide();
             Step = 0;
         }
 
@@ -68,7 +68,7 @@ namespace WizardTower
             Step = step;
             var gm = GameManager.I;
             if (gm.screen && !Platform.IsVR) gm.screen.ShowTutorial(step, Steps, title, pc, progress);
-            if (gm.hud && Platform.IsVR) gm.hud.Message(title, StripTags(vr) + (progress != "" ? "   " + progress : "") + "\n(B - pomiń samouczek)", 9999f);
+            if (Platform.IsVR) VrTutorialPanel.Show(step, Steps, title, vr, progress);
         }
 
         static string StripTags(string s) => System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
@@ -82,7 +82,7 @@ namespace WizardTower
             shots = 0;
             Show(1, "Napnij łuk",
                 "Przytrzymaj " + K("LPM") + " i puść, żeby strzelić.",
-                "Prawą ręką złap cięciwę (spust), odciągnij i puść.");
+                "Prawą ręką złap " + K("cięciwę") + " (spust),\nodciągnij i puść.");
             while (shots < 1) yield return null;
             Sfx.Play(Sfx.Id.UiClick, Pos(), 0.6f, 1.2f, 0f);
             yield return new WaitForSeconds(0.8f);
@@ -99,7 +99,7 @@ namespace WizardTower
                 foreach (var d in dummies) if (!d || d.IsDead) dead++;
                 Show(2, "Zestrzel gobliny",
                     "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.",
-                    "Strzał w głowę zadaje podwójne obrażenia.",
+                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.",
                     dead + " / " + dummies.Count);
                 yield return new WaitForSeconds(0.15f);
             }
@@ -114,7 +114,7 @@ namespace WizardTower
             // 4. gotowy
             Show(4, "Powodzenia!",
                 "Po każdej fali wybierzesz " + K("ulepszenie") + ".",
-                "Po każdej fali wybierzesz ulepszenie.");
+                "Po każdej fali wybierzesz " + K("ulepszenie") + ".");
             yield return new WaitForSeconds(3f);
             Finish(false);
         }
@@ -125,7 +125,7 @@ namespace WizardTower
             if (PathMarkers.I) PathMarkers.I.ShowAll(9f);
             Show(3, "Skąd idą gobliny",
                 "Z obozów przy " + K("czerwonych słupach") + ".\nŚwiecą ścieżki, którymi idzie fala.",
-                "Z obozów przy czerwonych słupach. Świecąca ścieżka = stamtąd idzie fala.");
+                "Z obozów przy " + K("czerwonych słupach") + ".\nŚwiecą ścieżki, którymi idzie fala.");
         }
 
         public void Skip() => Finish(true);

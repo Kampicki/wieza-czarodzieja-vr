@@ -128,14 +128,15 @@ namespace WizardTower
             if (g)
             {
                 hitSet.Add(g);
-                bool killed = DamageGoblin(g, p);
+                bool killed = DamageGoblin(g, p, out bool headPop);
                 if (pierceLeft > 0)
                 {
                     pierceLeft--;
                     vel *= 0.85f;
                     return false;   // leci dalej przez goblina
                 }
-                Stick(p, dir, col.transform);
+                // strzal w glowe, ktory zabil: glowa odlatuje razem ze strzala
+                Stick(p, dir, headPop && g.HeadPart ? g.HeadPart : col.transform);
                 return true;
             }
             var orb = col.GetComponentInParent<StartOrb>();
@@ -166,7 +167,7 @@ namespace WizardTower
             return (0.8f + 2.4f * power) * dmgMul * (gm ? gm.Up.DamageMul : 1f);
         }
 
-        bool DamageGoblin(Goblin g, Vector3 p)
+        bool DamageGoblin(Goblin g, Vector3 p, out bool headPop)
         {
             var gm = GameManager.I;
             var up = gm ? gm.Up : null;
@@ -176,7 +177,8 @@ namespace WizardTower
             bool crit = up != null && Random.value < up.CritChance;
             if (head) dmg *= up != null ? up.HeadshotMul : 2f;
             if (crit) dmg *= 2.5f;
-            bool killed = g.Hit(dmg, p - transform.forward * 0.5f);
+            bool killed = g.Hit(dmg, p - transform.forward * 0.5f, head);
+            headPop = killed && head && g.HeadPopped;
             if (killed) kills++;
             else if (up != null)
             {
@@ -187,7 +189,14 @@ namespace WizardTower
                     Sfx.Play(Sfx.Id.Freeze, p, 0.5f);
                 }
             }
-            Sfx.Play(Sfx.Id.ArrowHit, p, 0.4f, Random.Range(1.2f, 1.4f));
+            // dzwiek trafienia: plask + "ding" przy glowie + mocne lupniecie przy zabiciu
+            Sfx.Play(Sfx.Id.ArrowHit, p, 0.3f, Random.Range(1.2f, 1.4f));
+            Sfx.Play(Sfx.Id.FleshHit, p, killed ? 0.9f : 0.75f, Random.Range(0.95f, 1.1f));
+            var cam = Camera.main;
+            Vector3 ear = cam ? cam.transform.position : p;
+            if (head) Sfx.Play(Sfx.Id.Headshot, ear, 0.55f, killed ? 1.12f : 1.25f, 0f);
+            if (killed) Sfx.Play(Sfx.Id.KillThump, p, 0.85f, Random.Range(0.9f, 1.05f));
+            if (gm) gm.OnArrowHit(p, head, killed);
             if (up != null && up.ChainTargets > 0) kills += Lightning.Chain(p, hitSet, up.ChainTargets, dmg * 0.6f);
             if (up != null && up.BlastRadius > 0f) Blast(p, BaseDamage() * 0.6f);
             if (gm && (head || crit)) gm.Crit(p, head && !crit);

@@ -111,7 +111,14 @@ namespace WizardTower
             bow.demoDraw = 0.9f;
             yield return new WaitForSeconds(0.8f);
             yield return Shot("gra");
-            yield return new WaitForSeconds(0.45f);
+            // strzal w glowe: glowa odlatuje, celownik na czerwono
+            var hs = gobs[4];
+            if (hs && !hs.IsDead)
+            {
+                hs.Hit(999f, new Vector3(0f, hs.AimPoint.y, 0f), true);
+                gm.OnArrowHit(hs.AimPoint, true, true);
+            }
+            yield return new WaitForSeconds(0.1f);
             yield return Shot("gra2");
             bow.demoDraw = -1f;
 
@@ -169,7 +176,7 @@ namespace WizardTower
 
             GameManager.ForceTutorial = true;
             gm.StartGame();
-            Pose(-6f, 0f);
+            Pose(2f, -14f);
             yield return new WaitForSecondsRealtime(2.5f);
             yield return Shot("vr_samouczek");
             gm.tutorial.Skip();
@@ -211,8 +218,8 @@ namespace WizardTower
             Pose(20f, 0f);
             yield return null;
             gm.OfferUpgrades();
-            Pose(24f, 0f);
-            leftHand.position += Vector3.down * 0.25f + Vector3.left * 0.1f;   // luk opuszczony
+            Pose(17f, 0f);
+            leftHand.position += Vector3.down * 0.45f + Vector3.left * 0.15f;   // luk opuszczony
             yield return new WaitForSecondsRealtime(1.2f);
             yield return Shot("vr_ulepszenia");
             if (gm.Offer.Count > 0) gm.ChooseUpgrade(gm.Offer[0].type);

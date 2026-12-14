@@ -76,6 +76,7 @@ namespace WizardTower
 
         public void StartGame()
         {
+            TimeScaleMul = 1f;
             if (State == GameState.Playing) return;
             if (tutorial) tutorial.Cancel();
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
@@ -146,9 +147,8 @@ namespace WizardTower
             if (Platform.IsVR)
             {
                 var cam = Camera.main;
-                Vector3 c = cam ? cam.transform.position + Vector3.down * 0.35f : Vector3.up * 10f;
-                UpgradeOrb.ShowChoices(Offer, c, cam ? cam.transform.forward : Vector3.forward);
-                if (hud) hud.Message("Wybierz ulepszenie", "Dotknij kuli albo traf ją", 30f);
+                Vector3 head = cam ? cam.transform.position : Vector3.up * 10.6f;
+                UpgradeOrb.ShowChoices(Offer, head, cam ? cam.transform.forward : Vector3.forward);
             }
             if (screen) screen.ShowUpgrades(Offer);
         }
@@ -191,7 +191,7 @@ namespace WizardTower
             Kills++;
             Score += points;
             if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
-            if (screen) screen.HitMarker(false);
+            if (screen) screen.HitMarker(true);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + points, new Color(1f, 0.85f, 0.3f), 0.55f);
         }
 
@@ -203,9 +203,37 @@ namespace WizardTower
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!", new Color(1f, 0.4f, 0.9f), 1.1f);
         }
 
+        /// <summary>Kazde trafienie strzala: czerwony celownik (PC), drgniecie kontrolerow (VR), krotkie zamrozenie przy zabiciu.</summary>
+        public void OnArrowHit(Vector3 at, bool head, bool killed)
+        {
+            if (screen) screen.HitMarker(killed, head);
+            if (Platform.IsVR) Haptics.Pulse(killed ? 0.55f : head ? 0.5f : 0.3f, killed ? 0.09f : 0.05f);
+            if (killed) HitStop(head ? 0.09f : 0.05f);
+        }
+
+        /// <summary>Mnoznik czasu gry poza pauza (hit stop). ScreenUI ustawia z niego Time.timeScale.</summary>
+        public static float TimeScaleMul = 1f;
+        Coroutine hitStopCo;
+
+        public void HitStop(float dur)
+        {
+            if (Platform.IsVR || State != GameState.Playing || hitStopCo != null || Time.timeScale < 0.99f) return;
+            hitStopCo = StartCoroutine(HitStopCo(dur));
+        }
+
+        IEnumerator HitStopCo(float dur)
+        {
+            TimeScaleMul = 0.06f;
+            Time.timeScale = TimeScaleMul;
+            yield return new WaitForSecondsRealtime(dur);
+            TimeScaleMul = 1f;
+            if (Time.timeScale > 0f) Time.timeScale = 1f;
+            hitStopCo = null;
+        }
+
         public void Crit(Vector3 at, bool headshot = false)
         {
-            if (screen) screen.HitMarker(true, headshot);
+            if (screen) screen.HitMarker(false, headshot);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 2.2f, headshot ? "W GŁOWĘ!" : "KRYTYK!", new Color(1f, 0.9f, 0.3f), 0.8f);
         }
 
@@ -260,6 +288,7 @@ namespace WizardTower
 
         public void ReturnToMenu()
         {
+            TimeScaleMul = 1f;
             if (tutorial) tutorial.Cancel();
             spawner.Stop();
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();

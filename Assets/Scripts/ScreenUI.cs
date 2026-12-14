@@ -41,6 +41,11 @@ namespace WizardTower
 
         Image hpFillImg, chargeRing, hitMarkerGroupImg;
         RectTransform hitMarker;
+        Image crossDot;
+        readonly List<Image> crossTicks = new List<Image>();
+        readonly List<Image> hitImgs = new List<Image>();
+        float redT;
+        bool killMark;
         float hpGhostV = 1f, manaGhostV = 1f, scorePop, hitT, headT, comboT, toastT, hintT;
         int lastScore;
         RectTransform markerRoot;
@@ -57,12 +62,7 @@ namespace WizardTower
         readonly List<Image> edgeArrows = new List<Image>();
 
         // samouczek
-        RectTransform tutRt;
-        Text tutTitle, tutBody, tutProgress, tutStep;
-        readonly List<Image> tutPips = new List<Image>();
-        float tutT;
-        int tutShown = -1;
-        bool tutOn;
+        TutorialCard tut;
         Button tutBtn;
         RectTransform howBackRt;
 
@@ -101,13 +101,19 @@ namespace WizardTower
         DepthOfField dof;
         bool fullscreen = true, highQuality = true;
 
-        public void Activate()
+        /// <summary>Czcionki dla UiKit (uzywa ich tez VR: karty ulepszen i samouczka w swiecie).</summary>
+        public void InitKit()
         {
-            if (built) return;
             UiKit.Font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             UiKit.FontLight = UiKit.Font;
             UiKit.FontDisplay = fontDisplay ? fontDisplay : UiKit.Font;
             UiKit.FontTitle = fontTitle ? fontTitle : UiKit.FontDisplay;
+        }
+
+        public void Activate()
+        {
+            if (built) return;
+            InitKit();
             if (volume)
             {
                 var prof = volume.profile; // kopia w pamieci, asset zostaje nietkniety
@@ -264,7 +270,7 @@ namespace WizardTower
             chargeRing.fillMethod = Image.FillMethod.Radial360;
             chargeRing.fillOrigin = (int)Image.Origin360.Top;
             chargeRing.fillClockwise = true;
-            var dot = UiKit.Img(cross, "Dot", UiKit.Circle, new Color(1f, 1f, 1f, 0.9f));
+            var dot = crossDot = UiKit.Img(cross, "Dot", UiKit.Circle, new Color(1f, 1f, 1f, 0.9f));
             dot.rectTransform.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
             dot.Shadowed(1f, 0.6f);
             for (int i = 0; i < 4; i++)
@@ -273,6 +279,7 @@ namespace WizardTower
                 var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
                 tick.rectTransform.Place(new Vector2(0.5f, 0.5f), (Vector2)(d * 14f), i % 2 == 0 ? new Vector2(2f, 9f) : new Vector2(9f, 2f));
                 tick.Shadowed(1f, 0.5f);
+                crossTicks.Add(tick);
             }
             hitMarker = UiKit.Rect("HitMarker", cross);
             hitMarker.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f));
@@ -281,6 +288,8 @@ namespace WizardTower
             {
                 var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
                 var hm = UiKit.Img(hitMarker, "H", null, Color.white);
+                hm.Shadowed(1f, 0.5f);
+                hitImgs.Add(hm);
                 hm.rectTransform.Place(new Vector2(0.5f, 0.5f), (Vector2)(d * 16f), i % 2 == 0 ? new Vector2(3f, 12f) : new Vector2(12f, 3f));
             }
             hitMarker.Group().alpha = 0f;
@@ -339,76 +348,25 @@ namespace WizardTower
 
         void BuildTutorialCard(RectTransform hud)
         {
-            tutRt = UiKit.Card(hud, "Tutorial", new Vector2(500f, 200f), new Vector2(36f, 30f), new Vector2(0f, 0.5f));
-            var accent = UiKit.Img(tutRt, "Accent", UiKit.Rounded, Color.white, true, 6f);
-            accent.rectTransform.anchorMin = new Vector2(0f, 0f);
-            accent.rectTransform.anchorMax = new Vector2(0f, 1f);
-            accent.rectTransform.pivot = new Vector2(0f, 0.5f);
-            accent.rectTransform.sizeDelta = new Vector2(4f, -36f);
-            accent.rectTransform.anchoredPosition = new Vector2(10f, 0f);
-            accent.Gradient(UiKit.GoldLight, UiKit.GoldDark);
-            tutStep = UiKit.Txt(tutRt, "Step", "SAMOUCZEK", 15, new Color(1f, 0.8f, 0.45f, 0.8f), TextAnchor.UpperLeft).Display();
-            tutStep.rectTransform.Place(new Vector2(0f, 1f), new Vector2(30f, -18f), new Vector2(320f, 20f));
-            for (int i = 0; i < Tutorial.Steps; i++)
-            {
-                var pip = UiKit.Img(tutRt, "Pip" + i, UiKit.Rounded, Color.white, true, 4f);
-                pip.rectTransform.Place(new Vector2(1f, 1f), new Vector2(-30f - (Tutorial.Steps - 1 - i) * 17f, -27f), new Vector2(8f, 8f));
-                pip.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-                tutPips.Add(pip);
-            }
-            tutTitle = UiKit.Txt(tutRt, "Title", "", 30, Color.white, TextAnchor.UpperLeft).Display()
-                .Gradient(UiKit.GoldLight, UiKit.Gold).Shadowed(2f, 0.6f);
-            tutTitle.rectTransform.Place(new Vector2(0f, 1f), new Vector2(28f, -42f), new Vector2(450f, 40f));
-            tutBody = UiKit.Txt(tutRt, "Body", "", 22, UiKit.Parchment, TextAnchor.UpperLeft);
-            tutBody.horizontalOverflow = HorizontalWrapMode.Wrap;
-            tutBody.verticalOverflow = VerticalWrapMode.Overflow;
-            tutBody.supportRichText = true;
-            tutBody.lineSpacing = 1.1f;
-            tutBody.rectTransform.Place(new Vector2(0f, 1f), new Vector2(30f, -88f), new Vector2(440f, 90f));
-            tutProgress = UiKit.Txt(tutRt, "Progress", "", 30, UiKit.GoldLight, TextAnchor.MiddleRight).Display().Shadowed(2f, 0.6f);
-            tutProgress.rectTransform.Place(new Vector2(1f, 0f), new Vector2(-26f, 16f), new Vector2(160f, 40f), new Vector2(1f, 0f));
-            UiKit.Txt(tutRt, "Skip", "TAB - pomiń", 16, new Color(1f, 1f, 1f, 0.42f), TextAnchor.MiddleLeft)
-                .rectTransform.Place(Vector2.zero, new Vector2(30f, 18f), new Vector2(240f, 26f), Vector2.zero);
-            tutRt.Group().alpha = 0f;
+            tut = TutorialCard.Build(hud, false, new Vector2(36f, 30f), new Vector2(0f, 0.5f));
         }
 
         public void ShowTutorial(int step, int total, string title, string body, string progress)
         {
             if (!built) return;
-            if (step != tutShown)
-            {
-                tutShown = step;
-                tutT = 0f;
-                for (int i = 0; i < tutPips.Count; i++)
-                    tutPips[i].color = i < step - 1 ? UiKit.Gold : i == step - 1 ? UiKit.GoldLight : new Color(1f, 1f, 1f, 0.18f);
-            }
-            tutStep.text = "SAMOUCZEK";
-            tutTitle.text = title.ToUpperInvariant();
-            tutBody.text = body;
-            tutProgress.text = progress;
-            float bh = Mathf.Max(30f, tutBody.preferredHeight);
-            tutRt.sizeDelta = new Vector2(500f, 88f + bh + 58f);
-            tutOn = true;
+            tut.Set(step, title, body, progress);
         }
 
         public void HideTutorial()
         {
-            tutOn = false;
-            tutShown = -1;
+            if (tut != null) tut.Hide();
         }
 
         void UpdateTutorial(float udt)
         {
-            if (!tutRt) return;
-            tutT += udt;
-            var g = tutRt.Group();
-            float target = tutOn && current == Panel.None ? 1f : 0f;
-            g.alpha = Mathf.MoveTowards(g.alpha, target, udt * 5f);
-            float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(tutT / 0.45f));
-            tutRt.anchoredPosition = new Vector2(36f - (1f - e) * 50f, 30f);
-            tutTitle.color = new Color(1f, 1f, 1f, e);
-            if (tutProgress.text != "")
-                tutProgress.rectTransform.localScale = Vector3.one * (1f + 0.06f * Mathf.Sin(Time.unscaledTime * 4f));
+            if (tut == null) return;
+            float e = tut.Tick(udt, current == Panel.None);
+            tut.rt.anchoredPosition = new Vector2(36f - (1f - e) * 50f, 30f);
         }
 
         static Color EnemyColor(Goblin g) =>
@@ -726,73 +684,20 @@ namespace WizardTower
 
         void BuildUpgradeCard(UpgradeDef d, int idx, Vector2 pos, float w)
         {
-            var gm = GameManager.I;
-            int have = gm.Up.Level(d.type), next = have + 1;
-            var root = UiKit.Rect("Card_" + d.type, upCards);
-            root.Place(new Vector2(0.5f, 0.5f), pos, new Vector2(w, 530f));
-            var anim = UiKit.Rect("Anim", root);
-            anim.Stretch();
-            anim.Group();
-            upAnims.Add(anim);
+            var c = UpgradeCard.Build(upCards, d, (idx + 1).ToString(), pos, w);
+            upAnims.Add(c.anim);
             upTypes.Add(d.type);
-
-            var glow = UiKit.Img(anim, "Glow", UiKit.Glow, new Color(d.color.r, d.color.g, d.color.b, 0f));
-            glow.rectTransform.Stretch(-80f);
-            var bg = UiKit.Img(anim, "Bg", UiKit.Rounded, new Color(0.055f, 0.04f, 0.075f, 0.95f), true);
-            bg.rectTransform.Stretch();
-            bg.raycastTarget = true;
-            UiKit.Img(anim, "Bg2", UiKit.Rounded, new Color(0.03f, 0.02f, 0.045f, 0.9f), true).rectTransform.Stretch(2f);
-            var band = UiKit.Img(anim, "Band", UiKit.VGrad, new Color(d.color.r, d.color.g, d.color.b, 0.3f));
-            band.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(w - 8f, 216f), new Vector2(0.5f, 0.5f));
-            band.rectTransform.localScale = new Vector3(1f, -1f, 1f);
-            var frame = UiKit.Img(anim, "Frame", UiKit.Frame, new Color(d.color.r, d.color.g, d.color.b, 0.5f), true);
-            frame.rectTransform.Stretch();
-
-            var icon = UiKit.Icon(anim, d.type, 128f, d.color);
-            icon.Place(new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(128f, 128f), new Vector2(0.5f, 0.5f));
-
-            var name = UiKit.Txt(anim, "Name", d.name, 30, Color.white, TextAnchor.MiddleCenter).Display();
-            name.Gradient(Color.white, Color.Lerp(d.color, Color.white, 0.45f)).Shadowed(2f, 0.7f);
-            name.horizontalOverflow = HorizontalWrapMode.Wrap;
-            name.verticalOverflow = VerticalWrapMode.Truncate;
-            name.resizeTextForBestFit = true;
-            name.resizeTextMinSize = 18;
-            name.resizeTextMaxSize = 30;
-            name.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -222f), new Vector2(w - 30f, 44f), new Vector2(0.5f, 0.5f));
-
-            // poziomy
-            float pip = 13f, pgap = 9f;
-            float px0 = -(d.max - 1) * (pip + pgap) * 0.5f;
-            for (int k = 1; k <= d.max; k++)
-            {
-                var c = k <= have ? UiKit.Gold : k == next ? d.color : new Color(1f, 1f, 1f, 0.15f);
-                var pp = UiKit.Img(anim, "Pip", UiKit.Rounded, c, true, 4f);
-                pp.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(px0 + (k - 1) * (pip + pgap), -262f), new Vector2(pip, pip), new Vector2(0.5f, 0.5f));
-                pp.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            }
-            UiKit.Txt(anim, "Lvl", have == 0 ? "NOWE" : "POZIOM " + next, 18, Color.Lerp(d.color, Color.white, 0.3f), TextAnchor.MiddleCenter).Display()
-                .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(w, 26f), new Vector2(0.5f, 0.5f));
-
-            var desc = UiKit.Txt(anim, "Desc", d.desc(next), 24, UiKit.Parchment, TextAnchor.UpperCenter, true);
-            desc.horizontalOverflow = HorizontalWrapMode.Wrap;
-            desc.lineSpacing = 1.12f;
-            desc.rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -318f), new Vector2(w - 40f, 140f), new Vector2(0.5f, 1f));
-
-            var key = UiKit.KeyCap(anim, (idx + 1).ToString(), new Vector2(0f, 26f), new Vector2(0.5f, 0f), 42f, 22);
-            key.pivot = new Vector2(0.5f, 0f);
-            key.anchoredPosition = new Vector2(0f, 24f);
-
-            var btn = root.gameObject.AddComponent<Button>();
-            btn.targetGraphic = bg;
+            var btn = c.root.gameObject.AddComponent<Button>();
+            btn.targetGraphic = c.bg;
             btn.transition = Selectable.Transition.None;
             var t = d.type;
             btn.onClick.AddListener(() => Pick(t));
-            var hover = root.gameObject.AddComponent<UIHover>();
-            hover.frame = frame;
-            hover.glow = glow;
+            var hover = c.root.gameObject.AddComponent<UIHover>();
+            hover.frame = c.frame;
+            hover.glow = c.glow;
             hover.hoverScale = 1.06f;
-            hover.frameNormal = new Color(d.color.r, d.color.g, d.color.b, 0.5f);
-            hover.frameHover = Color.Lerp(d.color, Color.white, 0.3f);
+            hover.frameNormal = c.frameNormal;
+            hover.frameHover = c.frameHover;
         }
 
         void Pick(UpgradeType t)
@@ -1017,10 +922,13 @@ namespace WizardTower
             toastT = 2.2f;
         }
 
-        public void HitMarker(bool big, bool head = false)
+        /// <summary>Trafienie: celownik na chwile czerwienieje, X przy trafieniu (wiekszy przy zabiciu).</summary>
+        public void HitMarker(bool kill, bool head = false)
         {
             if (!built) return;
+            if (kill || hitT <= 0.01f) killMark = kill;
             hitT = 1f;
+            redT = 1f;
             if (head) headT = 1f;
         }
 
@@ -1093,7 +1001,7 @@ namespace WizardTower
             }
 
             bool paused = IsPaused;
-            Time.timeScale = paused ? 0f : 1f;
+            Time.timeScale = paused ? 0f : GameManager.TimeScaleMul;
             if (player) player.Paused = paused;
 
             bool wantLock = gm.State == GameState.Playing && current == Panel.None && !(player && player.Flying);
@@ -1173,9 +1081,20 @@ namespace WizardTower
             var cc = Color.Lerp(new Color(1f, 0.6f, 0.2f), new Color(1f, 0.95f, 0.5f), charge >= 0.999f ? 1f : 0f);
             cc.a = Mathf.MoveTowards(chargeRing.color.a, bow && bow.IsDrawing ? 0.95f : 0f, udt * 8f);
             chargeRing.color = cc;
-            hitT = Mathf.MoveTowards(hitT, 0f, udt * 4f);
+            hitT = Mathf.MoveTowards(hitT, 0f, udt * (killMark ? 2.6f : 4.5f));
+            redT = Mathf.MoveTowards(redT, 0f, udt * 3.2f);
+            var red = new Color(1f, 0.16f, 0.1f);
+            crossDot.color = Color.Lerp(new Color(1f, 1f, 1f, 0.9f), red, redT);
+            for (int i = 0; i < crossTicks.Count; i++)
+            {
+                crossTicks[i].color = Color.Lerp(new Color(1f, 1f, 1f, 0.75f), red, redT);
+                var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
+                crossTicks[i].rectTransform.anchoredPosition = (Vector2)(d * (14f + 7f * redT));
+            }
+            var hc = killMark ? red : Color.Lerp(Color.white, red, 0.5f);
+            foreach (var im in hitImgs) im.color = hc;
             hitMarker.Group().alpha = hitT;
-            hitMarker.localScale = Vector3.one * (1f + 0.4f * (1f - hitT));
+            hitMarker.localScale = Vector3.one * (killMark ? 1.3f : 1f) * (1f + 0.4f * (1f - hitT));
             headT = Mathf.MoveTowards(headT, 0f, udt * 1.6f);
             headText.rectTransform.Group().alpha = Mathf.Clamp01(headT * 2f);
             headText.rectTransform.localScale = Vector3.one * (1f + 0.5f * Mathf.Max(0f, headT - 0.8f) * 5f);

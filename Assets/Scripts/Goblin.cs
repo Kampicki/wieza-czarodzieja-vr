@@ -40,6 +40,8 @@ namespace WizardTower
         GameObject burnFx;
         float hp, phase, attackTimer, swingT = -1f, hitFlash, stopR, speedMul = 1f, cheerT;
         bool swingHitDone;
+        float flinch;
+        Transform poppedHead;
         Vector3 center, knock;
         Renderer[] rends;
         MaterialPropertyBlock mpb;
@@ -50,6 +52,8 @@ namespace WizardTower
         public bool IsBurning => burnT > 0f;
         public bool IsSlowed => slowT > 0f;
         public Vector3 AimPoint => transform.position + Vector3.up * 0.7f * transform.lossyScale.y;
+        public Transform HeadPart => head;
+        public bool HeadPopped => poppedHead != null;
 
         void Awake()
         {
@@ -168,6 +172,15 @@ namespace WizardTower
                     if (armR) armR.localRotation = qArmR * Quaternion.Euler(-160f - Mathf.Sin(cheerT * 2f) * 15f, 0, 0);
                     break;
                 }
+            }
+
+            // drgniecie po trafieniu: tulow i glowa odchylaja sie do tylu
+            if (flinch > 0f && state != S.Cheer)
+            {
+                flinch = Mathf.Max(0f, flinch - dt * 4.5f);
+                float f = Mathf.Sin(flinch * Mathf.PI * 0.5f);
+                if (body) body.localRotation *= Quaternion.Euler(-30f * f, 0f, 0f);
+                if (head) head.localRotation *= Quaternion.Euler(-22f * f, 0f, 0f);
             }
 
             // odrzut po trafieniu
@@ -327,24 +340,25 @@ namespace WizardTower
         }
 
         /// <returns>true jesli goblin zginal od tego trafienia</returns>
-        public bool Hit(float dmg, Vector3 from)
+        public bool Hit(float dmg, Vector3 from, bool headshot = false)
         {
             if (state == S.Dead) return false;
             hp -= dmg;
             hitFlash = 0.12f;
+            flinch = 1f;
             UpdateTint();
             Vector3 away = transform.position - from; away.y = 0f;
             knock = away.normalized * (isBoss ? 0.25f : isBrute ? 1.5f : 4f);
             if (hp <= 0f)
             {
-                Die(from);
+                Die(from, headshot);
                 return true;
             }
             Sfx.Play(isBrute ? Sfx.Id.BruteDie : Sfx.Id.GoblinHit, transform.position, isBrute ? 0.6f : 0.8f, isBoss ? 0.55f : isBrute ? 1.2f : 1f);
             return false;
         }
 
-        void Die(Vector3 from)
+        void Die(Vector3 from, bool headshot = false)
         {
             state = S.Dead;
             Unregister();
@@ -367,16 +381,61 @@ namespace WizardTower
             dir = dir.sqrMagnitude < 0.01f ? -transform.forward : dir.normalized;
             rb.linearVelocity = isBoss ? dir * 2f + Vector3.up * 4f : dir * Random.Range(4f, 7f) + Vector3.up * Random.Range(5f, 8f);
             rb.angularVelocity = Random.insideUnitSphere * 10f;
+
+            // efekt: biale mrugniecie, oblok przy trafieniu, glowa odlatuje po strzale w glowe
+            if (poofPrefab) Destroy(Instantiate(poofPrefab, AimPoint, Quaternion.identity), 3f);
+            if (headshot && head) PopHead(dir);
+            StartCoroutine(DeathFlash());
             StartCoroutine(VanishLater());
+        }
+
+        void PopHead(Vector3 dir)
+        {
+            var rs = head.GetComponentsInChildren<Renderer>();
+            var b = rs.Length > 0 ? rs[0].bounds : new Bounds(head.position, Vector3.one * 0.3f);
+            foreach (var r in rs) b.Encapsulate(r.bounds);
+            head.SetParent(null, true);
+            poppedHead = head;
+            var hc = head.gameObject.AddComponent<SphereCollider>();
+            hc.radius = Mathf.Max(0.05f, b.extents.magnitude * 0.55f / Mathf.Max(0.01f, head.lossyScale.x));
+            hc.center = head.InverseTransformPoint(b.center);
+            var own = GetComponent<Collider>();
+            if (own) Physics.IgnoreCollision(hc, own);
+            var hrb = head.gameObject.AddComponent<Rigidbody>();
+            hrb.mass = isBoss ? 4f : 0.4f;
+            hrb.interpolation = RigidbodyInterpolation.Interpolate;
+            hrb.linearVelocity = dir * Random.Range(2.5f, 4f) + Vector3.up * Random.Range(7f, 9f);
+            hrb.angularVelocity = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), Random.Range(-1f, 1f)) * 18f;
+            if (poofPrefab) Destroy(Instantiate(poofPrefab, b.center, Quaternion.identity), 3f);
+        }
+
+        IEnumerator DeathFlash()
+        {
+            // jasne mrugniecie (ten sam blok materialu co przy trafieniu)
+            var all = new List<Renderer>(rends);
+            if (poppedHead) all.AddRange(poppedHead.GetComponentsInChildren<Renderer>());
+            foreach (var r in all)
+            {
+                if (!r) continue;
+                r.GetPropertyBlock(mpb);
+                mpb.SetColor("_BaseColor", new Color(1f, 0.97f, 0.9f));
+                mpb.SetColor("_EmissionColor", new Color(1f, 0.9f, 0.75f) * 1.5f);
+                r.SetPropertyBlock(mpb);
+            }
+            yield return new WaitForSeconds(0.08f);
+            foreach (var r in all) if (r) r.SetPropertyBlock(null);
+            tint = 0;
         }
 
         IEnumerator VanishLater()
         {
             yield return new WaitForSeconds(2.2f);
             Vector3 s0 = transform.localScale;
+            Vector3 h0 = poppedHead ? poppedHead.localScale : Vector3.one;
             for (float t = 0; t < 1f; t += Time.deltaTime / 0.35f)
             {
                 transform.localScale = s0 * (1f - t);
+                if (poppedHead) poppedHead.localScale = h0 * (1f - t);
                 yield return null;
             }
             Vanish();
@@ -392,6 +451,7 @@ namespace WizardTower
         public void Vanish()
         {
             if (poofPrefab) Destroy(Instantiate(poofPrefab, transform.position + Vector3.up * 0.5f, Quaternion.identity), 3f);
+            if (poppedHead) Destroy(poppedHead.gameObject);
             Unregister();
             Destroy(gameObject);
         }

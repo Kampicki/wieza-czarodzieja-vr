@@ -82,12 +82,8 @@ namespace WizardTower
             Time.timeScale = p ? 0f : 1f;
             AudioListener.pause = p;
             Haptics.Pulse(0.3f, 0.05f);
-            var gm = GameManager.I;
-            if (gm && gm.hud)
-            {
-                if (p) gm.hud.Message("Pauza", "MENU - wróć do gry     B - menu główne", 1e6f);
-                else gm.hud.Message("", "", 0.01f);
-            }
+            if (p) VrPausePanel.Show();
+            else VrPausePanel.Hide();
         }
 
         /// <summary>Zrzuty ekranu i testy bez gogli: glowa i rece nie sa sledzone, ustawia sie je recznie.</summary>

@@ -1,100 +1,111 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace WizardTower
 {
     /// <summary>
-    /// VR: wybor ulepszenia - trzy swiecace kule przed graczem. Dotknij kuli rozdzka/dlonia albo traf ja kula ognia.
+    /// VR: wybor ulepszenia - te same karty co na PC, zawieszone lukiem przed graczem.
+    /// Dotknij karty reka albo ja zestrzel.
     /// </summary>
     public class UpgradeOrb : MonoBehaviour
     {
-        public UpgradeType type;
-        float spawnT, cooldown = 0.6f;
-        Vector3 basePos;
+        const float Px = 0.0008f;      // metry na piksel karty (karta ~0.3 x 0.42 m)
+        const float Radius = 0.6f;     // w zasiegu reki
+        const float Step = 31f;        // stopnie miedzy kartami
 
+        public UpgradeType type;
+        int index;
+        float spawnT, cooldown = 0.6f, hover;
+        bool wasNear;
+        UpgradeCard card;
+        BoxCollider box;
+
+        static GameObject panel;
         static readonly List<UpgradeOrb> Active = new List<UpgradeOrb>();
 
-        public static void ShowChoices(List<UpgradeDef> defs, Vector3 center, Vector3 forward)
+        /// <param name="head">pozycja glowy gracza</param>
+        public static void ShowChoices(List<UpgradeDef> defs, Vector3 head, Vector3 forward)
         {
             HideAll();
-            forward = Vector3.ProjectOnPlane(forward, Vector3.up).normalized;
-            if (forward.sqrMagnitude < 0.1f) forward = Vector3.forward;
+            forward = VrUi.Flat(forward);
+            panel = new GameObject("VrUpgradePanel");
+            Vector3 center = head + Vector3.down * 0.3f;
             for (int i = 0; i < defs.Count; i++)
             {
-                float ang = (i - (defs.Count - 1) * 0.5f) * 38f;
+                float ang = (i - (defs.Count - 1) * 0.5f) * Step;
                 Vector3 dir = Quaternion.Euler(0f, ang, 0f) * forward;
-                var pos = center + dir * 0.85f;
-                Make(defs[i], pos, center);
+                Make(defs[i], i, center + dir * Radius, dir);
             }
+
+            // naglowek dalej i wyzej - nad kartami
+            var hdr = VrUi.Canvas("Header", panel.transform, new Vector2(1200f, 170f), 0.0011f);
+            hdr.position = head + forward * 1.1f + Vector3.up * 0.05f;
+            hdr.rotation = Quaternion.LookRotation(forward);
+            UiKit.Txt(hdr, "Title", "WYBIERZ ULEPSZENIE", 60, Color.white, TextAnchor.MiddleCenter).Display()
+                .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f)
+                .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -10f), new Vector2(1200f, 90f), new Vector2(0.5f, 1f));
+            var gm = GameManager.I;
+            string sub = (gm ? "Fala " + gm.Wave + " odparta   ·   " : "") + "dotknij karty albo ją zestrzel";
+            UiKit.Txt(hdr, "Sub", sub, 28, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f)
+                .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -104f), new Vector2(1200f, 44f), new Vector2(0.5f, 1f));
         }
 
         public static void HideAll()
         {
             foreach (var o in Active.ToArray()) if (o) Destroy(o.gameObject);
             Active.Clear();
+            if (panel) Destroy(panel);
+            panel = null;
         }
 
-        static void Make(UpgradeDef d, Vector3 pos, Vector3 lookFrom)
+        static void Make(UpgradeDef d, int idx, Vector3 pos, Vector3 dir)
         {
-            var go = new GameObject("UpgradeOrb_" + d.type);
+            var go = new GameObject("UpgradeCard_" + d.type);
+            go.transform.SetParent(panel.transform, false);
             go.transform.position = pos;
-            var col = go.AddComponent<SphereCollider>();
-            col.radius = 0.14f;
+            go.transform.rotation = Quaternion.LookRotation(dir);
             var orb = go.AddComponent<UpgradeOrb>();
             orb.type = d.type;
-            orb.basePos = pos;
+            orb.index = idx;
+
+            const float w = 370f;
+            var canvas = VrUi.Canvas("Canvas", go.transform, new Vector2(w, UpgradeCard.Height), Px);
+            orb.card = UpgradeCard.Build(canvas, d, null, Vector2.zero, w);
+            orb.card.anim.Group().alpha = 0f;
+
+            orb.box = go.AddComponent<BoxCollider>();
+            orb.box.size = new Vector3(w * Px, UpgradeCard.Height * Px, 0.04f);
             Active.Add(orb);
-
-            var vis = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            Object.Destroy(vis.GetComponent<Collider>());
-            vis.transform.SetParent(go.transform, false);
-            vis.transform.localScale = Vector3.one * 0.2f;
-            var sh = Shader.Find("Universal Render Pipeline/Lit");
-            if (sh)
-            {
-                var m = new Material(sh);
-                m.SetColor("_BaseColor", d.color);
-                m.EnableKeyword("_EMISSION");
-                m.SetColor("_EmissionColor", d.color * 0.85f);
-                vis.GetComponent<MeshRenderer>().sharedMaterial = m;
-            }
-            var l = new GameObject("Light").AddComponent<Light>();
-            l.transform.SetParent(go.transform, false);
-            l.color = d.color;
-            l.range = 1.5f;
-            l.intensity = 1.2f;
-
-            var gm = GameManager.I;
-            int next = gm ? gm.Up.Level(d.type) + 1 : 1;
-            var label = new GameObject("Label").transform;
-            label.SetParent(go.transform, false);
-            label.localPosition = Vector3.up * 0.2f;
-            Vector3 away = pos - lookFrom; away.y = 0f;
-            label.rotation = Quaternion.LookRotation(away.sqrMagnitude > 0.001f ? away.normalized : Vector3.forward);
-            var title = TextUtil.Make(label, d.name + (d.max > 1 ? "  " + next + "/" + d.max : ""), 0.045f, Color.Lerp(d.color, Color.white, 0.45f), TextAnchor.LowerCenter, true);
-            title.transform.localPosition = new Vector3(0f, 0.06f, 0f);
-            var desc = TextUtil.Make(label, Plain(d.desc(next)), 0.026f, new Color(1f, 1f, 1f, 0.85f), TextAnchor.LowerCenter);
-            desc.transform.localPosition = Vector3.zero;
         }
-
-        static string Plain(string s) => s.Replace("<b>", "").Replace("</b>", "");
 
         void Update()
         {
-            spawnT += Time.deltaTime;
-            cooldown -= Time.deltaTime;
-            float s = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(spawnT / 0.4f));
-            transform.localScale = Vector3.one * s;
-            transform.position = basePos + Vector3.up * Mathf.Sin(Time.time * 2f + basePos.x * 3f) * 0.03f;
+            float dt = Time.deltaTime;
+            spawnT += dt;
+            cooldown -= dt;
 
+            // wejscie jak na PC: po kolei, z dolu
+            float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((spawnT - 0.1f - index * 0.12f) / 0.35f));
+
+            // najblizsza reka
+            float near = 9f;
             var gm = GameManager.I;
-            if (!gm || cooldown > 0f || gm.hands == null) return;
-            foreach (var h in gm.hands)
-                if (h && Vector3.Distance(h.position, transform.position) < 0.2f)
-                {
-                    Choose();
-                    return;
-                }
+            if (gm && gm.hands != null)
+                foreach (var h in gm.hands)
+                    if (h) near = Mathf.Min(near, Vector3.Distance(box.ClosestPoint(h.position), h.position));
+
+            bool close = near < 0.15f && e > 0.9f;
+            if (close && !wasNear) Haptics.Pulse(0.15f, 0.03f);
+            wasNear = close;
+            hover = Mathf.MoveTowards(hover, close ? 1f : 0f, dt * 8f);
+
+            card.anim.localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, e) * (1f + 0.06f * hover);
+            card.anim.anchoredPosition = new Vector2(0f, (1f - e) * -60f);
+            card.anim.Group().alpha = e;
+            card.SetHover(hover);
+
+            if (cooldown <= 0f && e > 0.9f && near < 0.03f) Choose();
         }
 
         public void Choose()

@@ -13,7 +13,8 @@ namespace WizardTower
         {
             Cast, Explosion, BigExplosion, GoblinHit, GoblinDie, BruteDie, WarCry, TowerHit, Drink,
             WaveStart, WaveClear, GameOver, Start, Fizzle, ChargeLoop, Swing, UiClick, UiHover,
-            Upgrade, UpgradeShow, Lightning, Freeze, Coin, BowDraw, BowShoot, ArrowWhoosh, Nock, ArrowHit
+            Upgrade, UpgradeShow, Lightning, Freeze, Coin, BowDraw, BowShoot, ArrowWhoosh, Nock, ArrowHit,
+            FleshHit, Headshot, KillThump
         }
 
         static readonly Dictionary<Id, AudioClip[]> Cache = new Dictionary<Id, AudioClip[]>();

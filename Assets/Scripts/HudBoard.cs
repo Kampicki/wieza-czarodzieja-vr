@@ -31,6 +31,7 @@ namespace WizardTower
         {
             var gm = GameManager.I;
             if (!gm) return;
+            if (!controlsBuilt && Platform.Ready && Platform.IsVR) BuildControlsCard();
 
             if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave.ToString();
             if (scoreText) scoreText.text = gm.Score.ToString();
@@ -77,8 +78,28 @@ namespace WizardTower
             SetAlpha(1f);
         }
 
+        bool controlsBuilt;
+
+        /// <summary>VR: karta "sterowanie" nad kula startowa - z ikonami przyciskow kontrolera.</summary>
+        void BuildControlsCard()
+        {
+            if (controlsBuilt || !menuInfo || !Platform.IsVR) return;
+            controlsBuilt = true;
+            foreach (var r in menuInfo.GetComponentsInChildren<MeshRenderer>(true)) r.enabled = false;
+            var canvas = VrUi.Canvas("Controls", menuInfo.transform, new Vector2(640f, 220f), 0.00085f);
+            canvas.localPosition = new Vector3(0f, 0.1f, 0f);
+            var card = UiKit.Card(canvas, "Card", new Vector2(620f, 200f), Vector2.zero, new Vector2(0.5f, 0.5f));
+            UiKit.Txt(card, "Title", "STEROWANIE", 20, UiKit.GoldLight, TextAnchor.MiddleLeft).Display()
+                .rectTransform.Place(new Vector2(0f, 1f), new Vector2(30f, -30f), new Vector2(400f, 30f), new Vector2(0f, 0.5f));
+            UiKit.Txt(card, "Bow", "Łuk trzymasz w lewej ręce", 20, new Color(1f, 1f, 1f, 0.6f), TextAnchor.MiddleRight)
+                .rectTransform.Place(new Vector2(1f, 1f), new Vector2(-30f, -30f), new Vector2(360f, 30f), new Vector2(1f, 0.5f));
+            UiKit.HintRow(card, "SPUST", true, "prawą ręką złap cięciwę, naciągnij i puść", new Vector2(0f, 1f), new Vector2(30f, -88f), 40f, 22);
+            UiKit.HintRow(card, "MENU", true, "pauza", new Vector2(0f, 1f), new Vector2(30f, -146f), 40f, 22);
+        }
+
         public void ShowMenu()
         {
+            BuildControlsCard();
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
             Sticky("Wieża Łucznika", "Dotknij kuli albo ją zestrzel, aby zacząć");
         }
@@ -86,6 +107,7 @@ namespace WizardTower
         public void ShowPlaying()
         {
             if (menuInfo) menuInfo.SetActive(false);
+            Message("", "", 0.01f);   // zdejmij napis z menu (Wieza Lucznika / dotknij kuli)
         }
 
         public void ShowGameOver(bool record)

@@ -1,5 +1,7 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.XR;
 
 namespace WizardTower
@@ -23,6 +25,22 @@ namespace WizardTower
         public ScreenUI screenUI;
         public GameObject simulatorPrefab;
         public float detectTime = 1.0f;
+
+        /// <summary>
+        /// Gogle renderuja dwa obrazy w wysokiej rozdzielczosci - na slabszym PC trzeba odpuscic
+        /// najdrozsze efekty, inaczej klatkuje (a w VR to od razu mdlosci).
+        /// </summary>
+        static void VrQuality()
+        {
+            if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)
+            {
+                urp.msaaSampleCount = 2;
+                urp.shadowDistance = 70f;
+            }
+            foreach (var f in Resources.FindObjectsOfTypeAll<ScriptableRendererFeature>())
+                if (f && f.GetType().Name.Contains("AmbientOcclusion")) f.SetActive(false);
+            Debug.Log("[WizardTower] VR: MSAA 2x, cienie 70 m, bez SSAO");
+        }
 
         void Awake()
         {
@@ -48,6 +66,7 @@ namespace WizardTower
 
             foreach (var g in vrOnly) if (g) g.SetActive(IsVR);
             if (IsVR && !GetComponent<VrControls>()) gameObject.AddComponent<VrControls>();
+            if (IsVR && XRSettings.isDeviceActive && !Application.isEditor) VrQuality();
             if (pcPlayer)
             {
                 if (IsVR && pcPlayer.bowRoot) pcPlayer.bowRoot.gameObject.SetActive(false);
