@@ -84,7 +84,7 @@ namespace WizardTower
 
         public void ShowMenu()
         {
-            if (menuInfo) menuInfo.SetActive(true);
+            if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
             Sticky("Wieża Czarodzieja", "Dotknij magicznej kuli, aby zacząć");
         }
 
@@ -98,7 +98,7 @@ namespace WizardTower
             var gm = GameManager.I;
             Sticky("Wieża padła!", (record ? "NOWY REKORD!  " : "") + "Wynik: " + gm.Score + "   Fala: " + gm.Wave +
                                    "\nDotknij kuli, aby zagrać jeszcze raz");
-            if (menuInfo) menuInfo.SetActive(true);
+            if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
         }
 
         public void FlashDamage() => damageFlash = 1f;

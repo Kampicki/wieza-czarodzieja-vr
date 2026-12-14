@@ -29,8 +29,14 @@ namespace WizardTower
         public float baseCost = 10f;
         public float chargeCost = 14f;
 
+        [Header("Tryb PC")]
+        [Tooltip("Jesli ustawione: celowanie z kamery (celownik na srodku ekranu) zamiast ruchu reki")]
+        public Camera aimCamera;
+        public bool inputEnabled = true;
+        public System.Action<float> OnCast;
+
         HapticImpulsePlayer haptics;
-        bool charging, waitRelease;
+        bool charging, waitRelease, wasEnabled = true;
         float holdTime, hapticTimer;
         GameObject orb;
         AudioSource hum;
@@ -41,6 +47,7 @@ namespace WizardTower
         int histIdx;
 
         public float Charge => Mathf.Clamp01(holdTime / fullChargeTime);
+        public bool IsCharging => charging;
 
         void Awake()
         {
@@ -75,7 +82,15 @@ namespace WizardTower
             timeHist[histIdx] = Time.time;
             histIdx = (histIdx + 1) % Hist;
 
-            bool pressed = ReadTrigger() > 0.55f;
+            bool raw = ReadTrigger() > 0.55f;
+            if (inputEnabled && !wasEnabled && raw) waitRelease = true;   // klik w menu nie odpala czaru
+            wasEnabled = inputEnabled;
+            if (!inputEnabled)
+            {
+                if (charging) CancelCharge();
+                return;
+            }
+            bool pressed = raw;
 
             if (waitRelease)
             {
@@ -111,7 +126,8 @@ namespace WizardTower
             {
                 Sfx.Play(Sfx.Id.Fizzle, castPoint.position, 0.6f);
                 if (haptics) haptics.SendHapticImpulse(0.5f, 0.05f);
-                FloatingText.Spawn(castPoint.position + Vector3.up * 0.15f, "Brak many!", new Color(0.4f, 0.7f, 1f), 0.06f);
+                if (aimCamera) { if (gm && gm.screen) gm.screen.Toast("Brak many!  Wypij niebieską miksturę [E]"); }
+                else FloatingText.Spawn(castPoint.position + Vector3.up * 0.15f, "Brak many!", new Color(0.4f, 0.7f, 1f), 0.06f);
                 waitRelease = true;
                 return;
             }
@@ -126,6 +142,13 @@ namespace WizardTower
             hum.Play();
         }
 
+        void CancelCharge()
+        {
+            charging = false;
+            hum.Stop();
+            if (orb) Destroy(orb);
+        }
+
         void Release()
         {
             charging = false;
@@ -136,6 +159,12 @@ namespace WizardTower
             if (gm && !gm.TrySpendMana(baseCost + chargeCost * c))
             {
                 Sfx.Play(Sfx.Id.Fizzle, castPoint.position, 0.6f);
+                return;
+            }
+
+            if (aimCamera)
+            {
+                CastFromCamera(c);
                 return;
             }
 
@@ -165,6 +194,48 @@ namespace WizardTower
             fb.Launch(dir * speed, c, target);
             Sfx.Play(Sfx.Id.Cast, castPoint.position, 0.7f, 1.15f - 0.3f * c);
             if (haptics) haptics.SendHapticImpulse(0.5f + 0.5f * c, 0.12f);
+            OnCast?.Invoke(c);
+        }
+
+        void CastFromCamera(float c)
+        {
+            var ct = aimCamera.transform;
+            Vector3 point = CameraAimPoint(ct);
+            Goblin target = FindTarget(ct.position, ct.forward, 6f);
+            if (target) point = target.AimPoint;
+
+            Vector3 from = castPoint.position;
+            float speed = 28f + 12f * c;
+            Vector3 delta = point - from;
+            float t = Mathf.Max(0.05f, delta.magnitude / speed);
+            // kompensacja lekkiej grawitacji kuli, zeby leciala tam, gdzie celownik
+            Vector3 v = delta / t - 0.5f * Physics.gravity * fireballPrefab.gravityScale * t;
+
+            var fb = Instantiate(fireballPrefab, from, Quaternion.LookRotation(v));
+            fb.Launch(v, c, target);
+            Sfx.Play(Sfx.Id.Cast, from, 0.7f, 1.15f - 0.3f * c, 0.2f);
+            OnCast?.Invoke(c);
+        }
+
+        static readonly RaycastHit[] AimHits = new RaycastHit[32];
+
+        public static Vector3 CameraAimPoint(Transform ct)
+        {
+            int n = Physics.RaycastNonAlloc(ct.position, ct.forward, AimHits, 400f, ~0, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            Vector3 p = ct.position + ct.forward * 90f;
+            for (int i = 0; i < n; i++)
+            {
+                var col = AimHits[i].collider;
+                if (col.GetComponentInParent<PassThrough>() || col.GetComponentInParent<Potion>() ||
+                    col.GetComponentInParent<Fireball>() || col.GetComponentInParent<Unity.XR.CoreUtils.XROrigin>()) continue;
+                if (AimHits[i].distance < best)
+                {
+                    best = AimHits[i].distance;
+                    p = AimHits[i].point;
+                }
+            }
+            return p;
         }
 
         Vector3 HandVelocity()

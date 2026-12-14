@@ -10,7 +10,7 @@ namespace WizardTower
         public Goblin brutePrefab;
         public Transform towerCenter;
         public float spawnRadius = 47f;
-        public float stopRadius = 5.0f;
+        public float stopRadius = 10.0f;   // gobliny rzucaja kamieniami z dystansu - widac je zza blanek
         public float[] pathAngles = { -50f, 0f, 50f };
 
         Coroutine routine;
@@ -69,7 +69,7 @@ namespace WizardTower
             Vector3 pos = c + dir * spawnRadius + Vector3.Cross(Vector3.up, dir) * Random.Range(-1.6f, 1.6f);
             pos.y = GameManager.I.GroundHeight(pos);
             var g = Instantiate(brute ? brutePrefab : goblinPrefab, pos, Quaternion.LookRotation(-dir));
-            g.Init(c, stopRadius + Random.Range(0f, 0.8f), speedMul);
+            g.Init(c, stopRadius + Random.Range(0f, 2.5f), speedMul);
             return g;
         }
     }

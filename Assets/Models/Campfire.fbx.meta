@@ -12,6 +12,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Berry
+    second: {fileID: 2100000, guid: 4050ccf175f49d743932de26098aeb9b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Bone
     second: {fileID: 2100000, guid: d92f30275473c0242ae86fb856121b40, type: 2}
   - first:
@@ -62,6 +67,26 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: FlowerPink
+    second: {fileID: 2100000, guid: 1ee125d9c9b57e34aa47043cd60ed9bd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: FlowerPurple
+    second: {fileID: 2100000, guid: e84fe26759241994db02e91de280af32, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: FlowerWhite
+    second: {fileID: 2100000, guid: d33f612016688ca499dacbbc707f64ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: FlowerYellow
+    second: {fileID: 2100000, guid: 80cbc3c866564a4479bd763f77f4af4a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Glass
     second: {fileID: 2100000, guid: 5bfd8f17ee43ff64cab08b46b08f17e7, type: 2}
   - first:
@@ -84,6 +109,11 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Grass
     second: {fileID: 2100000, guid: f6a09ef401627684993524ecd124f2fa, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: GrassBlade
+    second: {fileID: 2100000, guid: 6564566bad008124cb8da24184404be1, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

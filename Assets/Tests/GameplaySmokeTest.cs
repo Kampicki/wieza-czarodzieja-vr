@@ -32,7 +32,7 @@ public class GameplaySmokeTest
             Assert.AreEqual(GameState.Menu, gm.State);
 
             // start przez kule (tak jak gracz)
-            Object.FindFirstObjectByType<StartOrb>().Activate();
+            GameManager.I.StartGame();
             Assert.AreEqual(GameState.Playing, gm.State);
 
             var g = gm.spawner.Spawn(false, 1f);

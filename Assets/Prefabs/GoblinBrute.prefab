@@ -10,15 +10,15 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: -8679921383154817045, guid: d4308a7e3691cff42bcb1fd90d99b4be, type: 3}
       propertyPath: m_LocalScale.x
-      value: 1.6
+      value: 1.95
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d4308a7e3691cff42bcb1fd90d99b4be, type: 3}
       propertyPath: m_LocalScale.y
-      value: 1.6
+      value: 1.95
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d4308a7e3691cff42bcb1fd90d99b4be, type: 3}
       propertyPath: m_LocalScale.z
-      value: 1.6
+      value: 1.95
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: d4308a7e3691cff42bcb1fd90d99b4be, type: 3}
       propertyPath: m_LocalPosition.x
@@ -152,3 +152,5 @@ MonoBehaviour:
   points: 50
   isBrute: 1
   poofPrefab: {fileID: 8801129347925781904, guid: 85f2e8a42fac21b40ac76479b3d3bbb5, type: 3}
+  rockMesh: {fileID: -7447347080413119828, guid: 509defcb418dfd544a2a3e212eaac3f5, type: 3}
+  rockMaterial: {fileID: 2100000, guid: 920d27b725cccbe4e9abea0e95e70a31, type: 2}

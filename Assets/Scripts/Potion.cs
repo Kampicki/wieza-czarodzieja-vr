@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
@@ -16,6 +17,35 @@ namespace WizardTower
         public float respawnTime = 14f;
         public ParticleSystem sparklePrefab;
         public Vector3 neckLocal = new Vector3(0f, 0.17f, 0f);
+
+        public static readonly List<Potion> All = new List<Potion>();
+        public bool Available => !hidden && !(grab && grab.isSelected);
+        /// <summary>1 = dopiero wypita, 0 = gotowa.</summary>
+        public float Cooldown01 => hidden ? Mathf.Clamp01((respawnAt - Time.time) / respawnTime) : 0f;
+
+        void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        void OnDisable() => All.Remove(this);
+
+        /// <summary>Tryb PC: wypij jednym klawiszem.</summary>
+        public static bool DrinkFirst(Kind k, Vector3 mouth)
+        {
+            foreach (var p in All)
+                if (p && p.kind == k && p.Available) { p.Drink(mouth); return true; }
+            return false;
+        }
+
+        public static void Status(Kind k, out int ready, out float nextCooldown)
+        {
+            ready = 0;
+            nextCooldown = 1f;
+            foreach (var p in All)
+            {
+                if (!p || p.kind != k) continue;
+                if (p.Available) ready++;
+                else nextCooldown = Mathf.Min(nextCooldown, p.Cooldown01);
+            }
+            if (ready > 0) nextCooldown = 0f;
+        }
 
         XRGrabInteractable grab;
         Rigidbody rb;
@@ -74,7 +104,7 @@ namespace WizardTower
             Sfx.Play(Sfx.Id.Drink, mouth, 0.9f, 1f, 0.5f);
             Burst(mouth);
             Haptics.Pulse(0.3f, 0.15f);
-            if (grab.interactionManager)
+            if (grab.isSelected && grab.interactionManager)
                 grab.interactionManager.CancelInteractableSelection((UnityEngine.XR.Interaction.Toolkit.Interactables.IXRSelectInteractable)grab);
             SetVisible(false);
             respawnAt = Time.time + respawnTime;

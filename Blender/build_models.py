@@ -57,6 +57,12 @@ PALETTE = {
     "Tent": ("C49A63", 0, 0.95, 0),
     "Banner": ("8C1F2E", 0, 0.9, 0),
     "Ember": ("FF5A14", 0, 0.5, 3.0),
+    "GrassBlade": ("8DBF4A", 0, 0.95, 0),
+    "FlowerYellow": ("F5D33F", 0, 0.8, 0),
+    "FlowerWhite": ("F2EFE6", 0, 0.8, 0),
+    "FlowerPink": ("E26BA6", 0, 0.8, 0),
+    "FlowerPurple": ("9B6BE8", 0, 0.8, 0),
+    "Berry": ("C7243A", 0, 0.5, 0),
 }
 MAT = {}
 
@@ -489,6 +495,57 @@ def build_campfire(col):
     return b.build("Campfire", collection=col)
 
 
+def blade(b, mat, base, h, w, tilt, yaw):
+    """Trojkatne zdzblo (piramida 3-boczna) stojace podstawa na base."""
+    rot = (tilt, 0, yaw)
+    R = Euler([math.radians(a) for a in rot]).to_matrix()
+    loc = Vector(base) + R @ Vector((0, 0, h / 2))
+    b.cone(mat, tuple(loc), w, 0.0, h, seg=3, rot=rot)
+
+
+def build_grass(col):
+    b = MB(51)
+    for i in range(11):
+        a = b.rng.uniform(0, 360)
+        r = b.rng.uniform(0, 0.16)
+        base = (math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r, -0.03)
+        blade(b, "GrassBlade" if i % 3 else "GrassDark", base, b.rng.uniform(0.22, 0.46), 0.032,
+              b.rng.uniform(10, 32), a + 90)
+    return b.build("GrassTuft", collection=col)
+
+
+def build_flowers(col, name, colors, seed):
+    b = MB(seed)
+    for i in range(6):
+        a = b.rng.uniform(0, 2 * math.pi)
+        r = b.rng.uniform(0.04, 0.28)
+        x, y = math.cos(a) * r, math.sin(a) * r
+        h = b.rng.uniform(0.2, 0.36)
+        tilt = b.rng.uniform(0, 14)
+        blade(b, "Leaves", (x, y, -0.02), h, 0.012, tilt, math.degrees(a))
+        R = Euler((math.radians(tilt), 0, a)).to_matrix()
+        top = Vector((x, y, -0.02)) + R @ Vector((0, 0, h))
+        c = colors[i % len(colors)]
+        b.ico(c, tuple(top), 0.05, sub=1, scale=(1, 1, 0.55))
+        b.ico("FlowerYellow" if c != "FlowerYellow" else "Wood", tuple(top + Vector((0, 0, 0.022))), 0.02, sub=1)
+    for i in range(4):
+        blade(b, "GrassBlade", (b.rng.uniform(-0.15, 0.15), b.rng.uniform(-0.15, 0.15), -0.02),
+              b.rng.uniform(0.12, 0.22), 0.03, b.rng.uniform(20, 40), b.rng.uniform(0, 360))
+    return b.build(name, collection=col)
+
+
+def build_bush(col):
+    b = MB(61)
+    b.ico("LeavesLight", (0, 0, 0.42), 0.62, sub=1, scale=(1.25, 1.05, 0.82), jitter=0.07)
+    b.ico("Leaves", (0.5, 0.25, 0.32), 0.45, sub=1, jitter=0.06)
+    b.ico("Leaves", (-0.45, -0.3, 0.3), 0.42, sub=1, jitter=0.06)
+    b.ico("LeavesLight", (-0.15, 0.45, 0.3), 0.38, sub=1, jitter=0.05)
+    for i in range(7):
+        a = b.rng.uniform(0, 2 * math.pi)
+        b.ico("Berry", (math.cos(a) * 0.62, math.sin(a) * 0.55, b.rng.uniform(0.3, 0.75)), 0.05, sub=1)
+    return b.build("Bush", collection=col)
+
+
 # --------------------------------------------------------------------------- export
 def export_collection(col, filename):
     bpy.ops.object.select_all(action="DESELECT")
@@ -516,7 +573,10 @@ def main():
         ("RoundTree", lambda c: build_round_tree(c, 22)), ("RockA", lambda c: build_rock(c, "RockA", 31)),
         ("RockB", lambda c: build_rock(c, "RockB", 32)), ("MountainA", lambda c: build_mountain(c, "MountainA", 41)),
         ("MountainB", lambda c: build_mountain(c, "MountainB", 42)), ("Tent", build_tent),
-        ("Campfire", build_campfire),
+        ("Campfire", build_campfire), ("GrassTuft", build_grass),
+        ("FlowersA", lambda c: build_flowers(c, "FlowersA", ["FlowerYellow", "FlowerWhite"], 71)),
+        ("FlowersB", lambda c: build_flowers(c, "FlowersB", ["FlowerPink", "FlowerPurple", "FlowerWhite"], 72)),
+        ("Bush", build_bush),
     ]
     report = {}
     cols = {}
@@ -535,6 +595,7 @@ def main():
         "PotionRed": (-7.2, -8, 0.9), "PotionBlue": (-7.5, -8, 0.9), "PotionTable": (-7.3, -8, 0),
         "Torch": (2.5, -6, 0), "PineTree": (8, -2, 0), "RoundTree": (-9, 1, 0), "RockA": (6, -8, 0),
         "RockB": (9, -7, 0), "Tent": (11, 3, 0), "Campfire": (7, -4, 0),
+        "GrassTuft": (0.5, -7, 0), "FlowersA": (1.2, -7.5, 0), "FlowersB": (-0.4, -7.4, 0), "Bush": (4.5, -7, 0),
         "MountainA": (-30, 60, -2), "MountainB": (25, 70, -2),
     }
     scales = {"MountainA": (40, 40, 28), "MountainB": (35, 35, 22), "Staff": (2, 2, 2),

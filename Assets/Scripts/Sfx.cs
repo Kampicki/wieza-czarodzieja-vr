@@ -8,7 +8,7 @@ namespace WizardTower
     /// </summary>
     public static class Sfx
     {
-        public enum Id { Cast, Explosion, GoblinHit, GoblinDie, TowerHit, Drink, WaveStart, WaveClear, GameOver, Start, Fizzle, ChargeLoop, WindLoop, Swing }
+        public enum Id { Cast, Explosion, GoblinHit, GoblinDie, TowerHit, Drink, WaveStart, WaveClear, GameOver, Start, Fizzle, ChargeLoop, WindLoop, Swing, UiClick, UiHover }
 
         const int SR = 44100;
         static readonly Dictionary<Id, AudioClip> Cache = new Dictionary<Id, AudioClip>();
@@ -97,6 +97,11 @@ namespace WizardTower
                     var n = new Noise(9);
                     return Make("swing", 0.3f, (t, u) => n.Low(0.15f) * Mathf.Sin(Mathf.PI * u) * 1.5f);
                 }
+                case Id.UiClick:
+                    return Make("uiclick", 0.14f, (t, u) =>
+                        Sin(Mathf.Lerp(900f, 1500f, u), t) * Mathf.Exp(-t * 35f) * 0.45f + Sin(2600f, t) * Mathf.Exp(-t * 70f) * 0.15f);
+                case Id.UiHover:
+                    return Make("uihover", 0.07f, (t, u) => Sin(1900f, t) * Mathf.Exp(-t * 80f) * 0.22f);
                 case Id.Fizzle:
                 {
                     var n = new Noise(3);

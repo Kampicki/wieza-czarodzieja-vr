@@ -18,6 +18,9 @@ namespace WizardTower
 
         [Header("Efekty")]
         public GameObject poofPrefab;
+        [Header("Rzut kamieniem")]
+        public Mesh rockMesh;
+        public Material rockMaterial;
 
         enum S { Walk, Attack, Cheer, Dead }
         S state = S.Walk;
@@ -34,7 +37,7 @@ namespace WizardTower
         bool registered;
 
         public bool IsDead => state == S.Dead;
-        public Vector3 AimPoint => transform.position + Vector3.up * (isBrute ? 1.1f : 0.7f);
+        public Vector3 AimPoint => transform.position + Vector3.up * 0.7f * transform.lossyScale.y;
 
         void Awake()
         {
@@ -188,9 +191,25 @@ namespace WizardTower
             if (!swingHitDone && t >= 0.55f)
             {
                 swingHitDone = true;
-                if (GameManager.I) GameManager.I.DamageTower(damage, transform.position + transform.forward * 0.6f + Vector3.up);
+                ThrowRock();
             }
             if (swingT >= 1f) swingT = -1f;
+        }
+
+        void ThrowRock()
+        {
+            var gm = GameManager.I;
+            if (!gm) return;
+            Vector3 c = gm.towerCenter ? gm.towerCenter.position : Vector3.zero;
+            Vector3 hand = armR ? armR.position + Vector3.up * 0.5f * transform.lossyScale.y : AimPoint;
+            Vector3 flat = hand - c;
+            flat.y = 0f;
+            Vector3 target = c + flat.normalized * 4.75f + Vector3.up * Random.Range(1.5f, 6.5f);
+            if (rockMesh && rockMaterial)
+                ThrownRock.Throw(rockMesh, rockMaterial, hand, target, isBrute ? 0.3f : 0.18f, damage, poofPrefab);
+            else
+                gm.DamageTower(damage, target);
+            Sfx.Play(Sfx.Id.Swing, hand, 0.6f, isBrute ? 0.7f : 1.1f);
         }
 
         void SetFlash(bool on)

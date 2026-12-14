@@ -52,6 +52,8 @@ public static class WizardTowerBuilder
         ("PotionBlue", "2A8CFF", 0, 0.8f, 1.6f), ("CrystalGlow", "FF7A1A", 0, 0.9f, 4f), ("RuneGlow", "38E0FF", 0, 0.8f, 3f),
         ("WindowGlow", "FFB648", 0, 0.5f, 2.5f), ("Wax", "EFE6CF", 0, 0.4f, 0), ("Tent", "C49A63", 0, 0.05f, 0),
         ("Banner", "8C1F2E", 0, 0.1f, 0), ("Ember", "FF5A14", 0, 0.5f, 3f),
+        ("GrassBlade", "8DBF4A", 0, 0.08f, 0), ("FlowerYellow", "F5D33F", 0, 0.2f, 0), ("FlowerWhite", "F2EFE6", 0, 0.2f, 0),
+        ("FlowerPink", "E26BA6", 0, 0.2f, 0), ("FlowerPurple", "9B6BE8", 0, 0.2f, 0), ("Berry", "C7243A", 0, 0.6f, 0),
     };
 
     static readonly float[] PathAngles = { -50f, 0f, 50f };
@@ -101,6 +103,8 @@ public static class WizardTowerBuilder
         PlayerSettings.colorSpace = ColorSpace.Linear;
         PlayerSettings.companyName = "GraVR";
         PlayerSettings.productName = "Wieza Czarodzieja";
+        PlayerSettings.runInBackground = true;   // gra sama pauzuje przy utracie fokusu (ScreenUI)
+        PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow;
 
         // --- URP
         var rendererPath = Settings + "/URP_Renderer.asset";
@@ -125,16 +129,42 @@ public static class WizardTowerBuilder
         }
         urp.supportsHDR = true;
         urp.msaaSampleCount = 4;
-        urp.shadowDistance = 90f;
-        urp.shadowCascadeCount = 2;
+        urp.shadowDistance = 120f;
+        urp.shadowCascadeCount = 4;
         var so = new SerializedObject(urp);
         SetProp(so, "m_SoftShadowsSupported", true);
-        SetProp(so, "m_MainLightShadowmapResolution", 2048);
+        SetProp(so, "m_MainLightShadowmapResolution", 4096);
         SetProp(so, "m_AdditionalLightsRenderingMode", 1);
         SetProp(so, "m_AdditionalLightsPerObjectLimit", 8);
         SetProp(so, "m_RequireDepthTexture", false);
         so.ApplyModifiedPropertiesWithoutUndo();
         EditorUtility.SetDirty(urp);
+
+        // SSAO - miekkie cienie w zakamarkach, bardzo poprawia lowpoly
+        var ssao = rendererData.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>().FirstOrDefault();
+        if (!ssao)
+        {
+            ssao = ScriptableObject.CreateInstance<ScreenSpaceAmbientOcclusion>();
+            ssao.name = "SSAO";
+            AssetDatabase.AddObjectToAsset(ssao, rendererData);
+            rendererData.rendererFeatures.Add(ssao);
+            AssetDatabase.TryGetGUIDAndLocalFileIdentifier(ssao, out string _, out long lid);
+            var rso = new SerializedObject(rendererData);
+            var map = rso.FindProperty("m_RendererFeatureMap");
+            map.arraySize++;
+            map.GetArrayElementAtIndex(map.arraySize - 1).longValue = lid;
+            rso.ApplyModifiedPropertiesWithoutUndo();
+        }
+        var fso = new SerializedObject(ssao);
+        SetProp(fso, "m_Settings.Intensity", 1.5f);
+        SetProp(fso, "m_Settings.Radius", 0.5f);
+        SetProp(fso, "m_Settings.DirectLightingStrength", 0.3f);
+        SetProp(fso, "m_Settings.Downsample", false);
+        SetProp(fso, "m_Settings.Falloff", 60f);
+        fso.ApplyModifiedPropertiesWithoutUndo();
+        ssao.SetActive(true);
+        EditorUtility.SetDirty(ssao);
+        EditorUtility.SetDirty(rendererData);
 
         GraphicsSettings.defaultRenderPipeline = urp;
         int current = QualitySettings.GetQualityLevel();
@@ -361,6 +391,8 @@ public static class WizardTowerBuilder
             imp.importCameras = false;
             imp.importLights = false;
             imp.importBlendShapes = false;
+            // roslinnosc jest laczona w runtime (Vegetation) - potrzebny odczyt siatki
+            imp.isReadable = new[] { "GrassTuft", "FlowersA", "FlowersB", "Bush" }.Contains(Path.GetFileNameWithoutExtension(path));
             imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             foreach (var kv in Palette)
                 imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
@@ -736,11 +768,11 @@ public static class WizardTowerBuilder
         }
 
         // --- Goblins
-        goblinPrefab = MakeGoblin("Goblin", "Goblin", 1f, g =>
+        goblinPrefab = MakeGoblin("Goblin", "Goblin", 1.3f, g =>
         {
             g.maxHp = 2f; g.speed = 2.3f; g.damage = 2f; g.attackInterval = 1.3f; g.points = 10;
         });
-        brutePrefab = MakeGoblin("GoblinBrute", "GoblinBrute", 1.6f, g =>
+        brutePrefab = MakeGoblin("GoblinBrute", "GoblinBrute", 1.95f, g =>
         {
             g.maxHp = 7f; g.speed = 1.35f; g.damage = 6f; g.attackInterval = 1.9f; g.points = 50; g.isBrute = true;
         });
@@ -767,6 +799,8 @@ public static class WizardTowerBuilder
         rb.interpolation = RigidbodyInterpolation.None;
         var g = go.AddComponent<Goblin>();
         g.poofPrefab = poofPrefab;
+        g.rockMesh = LoadModel("RockB").GetComponentInChildren<MeshFilter>().sharedMesh;
+        g.rockMaterial = Palette["Rock"];
         stats(g);
         return SavePrefab<Goblin>(go, name);
     }
@@ -962,6 +996,27 @@ public static class WizardTowerBuilder
             i++;
         }
 
+        // trawa, kwiaty, krzaki - polaczone w kilka duzych meshy (szybkie)
+        var avoid = new List<Vector3>(campCenters);
+        var veg = new GameObject("Vegetation").transform;
+        veg.SetParent(env, false);
+        var vg = veg.gameObject.AddComponent<Vegetation>();
+        vg.enabled = false;
+        vg.ground = islandCol;
+        vg.pathAngles = PathAngles;
+        vg.avoid = avoid.ToArray();
+        Vegetation.Layer L(string m, int n, float r0, float r1, float path, float s0, float s1, bool sh) => new Vegetation.Layer
+            { model = LoadModel(m), count = n, rMin = r0, rMax = r1, pathHalfWidth = path, scaleMin = s0, scaleMax = s1, castShadows = sh };
+        vg.layers = new[]
+        {
+            L("GrassTuft", 2600, 5.4f, 32f, 1.8f, 0.9f, 1.7f, false),
+            L("GrassTuft", 2200, 32f, 72f, 2.2f, 1.1f, 2.2f, false),
+            L("FlowersA", 420, 6f, 60f, 2.2f, 0.9f, 1.5f, false),
+            L("FlowersB", 380, 6f, 60f, 2.2f, 0.9f, 1.5f, false),
+            L("Bush", 150, 7f, 70f, 3.2f, 0.7f, 1.6f, true),
+        };
+        vg.enabled = true;
+
         // swietliki
         var flies = PS(env, "Fireflies", Fx["Add"], ps =>
         {
@@ -1107,11 +1162,58 @@ public static class WizardTowerBuilder
         gm.towerCenter = tower.transform;
         gm.hands = new[] { tip, palm };
 
-        var simGo = new GameObject("XRSimulatorLauncher");
-        simGo.transform.SetParent(gameplay, false);
-        var sim = simGo.AddComponent<XRSimulatorLauncher>();
-        sim.simulatorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XriSamples + "/XR Interaction Simulator/XR Interaction Simulator.prefab");
-        if (!sim.simulatorPrefab) Debug.LogWarning("[Builder] Nie znaleziono prefabu XR Interaction Simulator");
+        // --- tryb PC: rozdzka w kadrze kamery, sterowanie mysza
+        var pcStaffRoot = new GameObject("PcStaff").transform;
+        pcStaffRoot.SetParent(cam.transform, false);
+        pcStaffRoot.localPosition = new Vector3(0.3f, -0.36f, 0.34f);
+        pcStaffRoot.localRotation = Quaternion.LookRotation(new Vector3(-0.12f, 0.22f, 0.6f).normalized);
+        var pcStaff = Place("Staff", pcStaffRoot, Vector3.zero, Quaternion.identity);
+        pcStaff.transform.localPosition = Vector3.zero;
+        pcStaff.transform.localRotation = Quaternion.identity;
+        foreach (var r in pcStaff.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+        var pcTip = FindDeep(pcStaff.transform, "Tip");
+        var pcEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, pcTip);
+        pcEmbers.transform.localPosition = Vector3.zero;
+        AddLight(pcTip, "TipLight", new Color(1f, 0.55f, 0.25f), 0.6f, 1.5f, Vector3.zero);
+        var pcSpell = pcStaffRoot.gameObject.AddComponent<SpellHand>();
+        pcSpell.trigger = new InputActionProperty(new InputAction("PcCast", InputActionType.Button, "<Mouse>/leftButton"));
+        pcSpell.castPoint = pcTip;
+        pcSpell.fireballPrefab = fireballPrefab;
+        pcSpell.chargeOrbPrefab = chargeOrbPrefab;
+        pcSpell.aimCamera = cam;
+        pcStaffRoot.gameObject.SetActive(false);
+
+        var pcGo = new GameObject("PcPlayer");
+        pcGo.transform.SetParent(gameplay, false);
+        var pc = pcGo.AddComponent<PcPlayer>();
+        pc.cam = cam;
+        pc.staffRoot = pcStaffRoot;
+        pc.spell = pcSpell;
+        pc.standPos = PlayerPos;
+        // x, promien, z: stol z miksturami, tablica, wiezyczka
+        pc.obstacles = new[] { new Vector3(-1.95f, 0.75f, 1.1f), new Vector3(1.95f, 0.5f, 2.2f), new Vector3(0f, 1.7f, -3.55f) };
+        pcGo.SetActive(false);
+
+        var uiGo = new GameObject("ScreenUI");
+        uiGo.transform.SetParent(gameplay, false);
+        var ui = uiGo.AddComponent<ScreenUI>();
+        ui.font = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Inter-SemiBold.ttf");
+        ui.fontLight = AssetDatabase.LoadAssetAtPath<Font>("Assets/Fonts/Inter-Regular.ttf");
+        ui.player = pc;
+        ui.volume = vol;
+        var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(Settings + "/URP_Renderer.asset");
+        ui.ssao = rendererData ? rendererData.rendererFeatures.OfType<ScreenSpaceAmbientOcclusion>().FirstOrDefault() : null;
+        gm.screen = ui;
+
+        var platGo = new GameObject("Platform");
+        platGo.transform.SetParent(gameplay, false);
+        var plat = platGo.AddComponent<Platform>();
+        plat.vrOnly = new[] { leftCtl.gameObject, rightCtl.gameObject, hud.menuInfo, hud.bigText.transform.parent.gameObject, orbGo };
+        plat.pcPlayer = pc;
+        plat.screenUI = ui;
+        platGo.AddComponent<DemoShots>();
+        plat.simulatorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XriSamples + "/XR Interaction Simulator/XR Interaction Simulator.prefab");
+        if (!ui.font) Debug.LogWarning("[Builder] Brak fontu Inter");
 
         EditorSceneManager.SaveScene(scene, ScenePath);
         EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -1308,6 +1410,13 @@ public static class WizardTowerBuilder
         var vig = profile.Add<Vignette>(true);
         vig.intensity.value = 0.18f;
         vig.smoothness.value = 0.5f;
+        var dof = profile.Add<DepthOfField>(true);
+        dof.active = false;
+        dof.mode.value = DepthOfFieldMode.Gaussian;
+        dof.gaussianStart.value = 0.3f;
+        dof.gaussianEnd.value = 4f;
+        dof.gaussianMaxRadius.value = 1.5f;
+        dof.highQualitySampling.value = true;
         foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
         EditorUtility.SetDirty(profile);
         AssetDatabase.SaveAssets();
@@ -1352,6 +1461,8 @@ public static class WizardTowerBuilder
         bool asyncWas = EditorSettings.asyncShaderCompilation;
         EditorSettings.asyncShaderCompilation = false;
         var temp = new List<GameObject>();
+        var bigMsg = GameObject.Find("BigMessage");
+        if (bigMsg) bigMsg.SetActive(false);   // napis VR nad polem bitwy - z boku wyglada jak lustrzany
 
         // kilka goblinow i kula ognia do zdjecia
         var gob = AssetDatabase.LoadAssetAtPath<GameObject>(Prefabs + "/Goblin.prefab");
