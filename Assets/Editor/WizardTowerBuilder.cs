@@ -1,0 +1,1442 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Unity.XR.CoreUtils;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
+using UnityEngine.XR.Management;
+using UnityEngine.XR.OpenXR;
+using UnityEngine.XR.OpenXR.Features.Interactions;
+using WizardTower;
+using Object = UnityEngine.Object;
+using Random = System.Random;
+
+/// <summary>
+/// Buduje caly projekt: ustawienia URP + OpenXR, materialy, prefaby i scene z modeli z Blendera.
+/// Menu: Wieza > Zbuduj wszystko.  Batch: -executeMethod WizardTowerBuilder.BuildAllBatch
+/// </summary>
+public static class WizardTowerBuilder
+{
+    const string Models = "Assets/Models";
+    const string Mats = "Assets/Materials";
+    const string Prefabs = "Assets/Prefabs";
+    const string Settings = "Assets/Settings";
+    const string ScenePath = "Assets/Scenes/WizardTower.unity";
+    const string XriSamples = "Assets/Samples/XR Interaction Toolkit/3.7.0";
+    const string StarterAssets = XriSamples + "/Starter Assets";
+
+    static readonly Dictionary<string, Material> Palette = new Dictionary<string, Material>();
+    static readonly Dictionary<string, Material> Fx = new Dictionary<string, Material>();
+
+    // nazwa, kolor sRGB, metallic, smoothness, emisja
+    static readonly (string name, string hex, float metal, float smooth, float emit)[] PaletteDef =
+    {
+        ("Stone", "8C909C", 0, 0.12f, 0), ("StoneDark", "5E6273", 0, 0.1f, 0), ("StoneFloor", "75706B", 0, 0.15f, 0),
+        ("Roof", "3D3A8C", 0, 0.35f, 0), ("Wood", "8A5A32", 0, 0.2f, 0), ("WoodDark", "4E301C", 0, 0.15f, 0),
+        ("Metal", "9C9EAA", 0.9f, 0.6f, 0), ("Gold", "E8B53E", 1f, 0.7f, 0), ("Grass", "5FA03C", 0, 0.05f, 0),
+        ("GrassDark", "467F30", 0, 0.05f, 0), ("Dirt", "8E6B44", 0, 0.05f, 0), ("Sand", "D9C48C", 0, 0.1f, 0),
+        ("Rock", "7E7B77", 0, 0.12f, 0), ("Snow", "EEF3F8", 0, 0.4f, 0), ("Leaves", "2E6B35", 0, 0.08f, 0),
+        ("LeavesLight", "74B040", 0, 0.08f, 0), ("GoblinSkin", "72BF3A", 0, 0.3f, 0), ("GoblinSkinDark", "3F7322", 0, 0.3f, 0),
+        ("BruteSkin", "B5603C", 0, 0.3f, 0), ("BruteSkinDark", "6E3020", 0, 0.3f, 0), ("Cloth", "6E4C2E", 0, 0.05f, 0),
+        ("ClothRed", "A3262E", 0, 0.1f, 0), ("Leather", "4F3220", 0, 0.25f, 0), ("Mouth", "2A0F0F", 0, 0.1f, 0),
+        ("Teeth", "F2EAD0", 0, 0.5f, 0), ("Bone", "E6DCC0", 0, 0.4f, 0), ("Eye", "FFD84A", 0, 0.6f, 4f),
+        ("Cork", "B38B5B", 0, 0.1f, 0), ("Glass", "CFEFF5", 0, 0.9f, 0), ("PotionRed", "FF2238", 0, 0.8f, 1.6f),
+        ("PotionBlue", "2A8CFF", 0, 0.8f, 1.6f), ("CrystalGlow", "FF7A1A", 0, 0.9f, 4f), ("RuneGlow", "38E0FF", 0, 0.8f, 3f),
+        ("WindowGlow", "FFB648", 0, 0.5f, 2.5f), ("Wax", "EFE6CF", 0, 0.4f, 0), ("Tent", "C49A63", 0, 0.05f, 0),
+        ("Banner", "8C1F2E", 0, 0.1f, 0), ("Ember", "FF5A14", 0, 0.5f, 3f),
+    };
+
+    static readonly float[] PathAngles = { -50f, 0f, 50f };
+    static readonly Vector3 PlayerPos = new Vector3(0f, 9.0f, 1.6f);
+
+    // ------------------------------------------------------------------ entry points
+    [MenuItem("Wieża/Zbuduj wszystko")]
+    public static void BuildAll()
+    {
+        SetupProject();
+        SetupXR();
+        CreateMaterials();
+        ConfigureModels();
+        CreatePrefabs();
+        BuildScene();
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] GOTOWE");
+    }
+
+    public static void BuildAllBatch()
+    {
+        try
+        {
+            BuildAll();
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    // ------------------------------------------------------------------ project settings
+    static void EnsureFolder(string path)
+    {
+        if (AssetDatabase.IsValidFolder(path)) return;
+        var parent = Path.GetDirectoryName(path).Replace('\\', '/');
+        EnsureFolder(parent);
+        AssetDatabase.CreateFolder(parent, Path.GetFileName(path));
+    }
+
+    static void SetupProject()
+    {
+        foreach (var f in new[] { Mats, Mats + "/Palette", Mats + "/FX", Prefabs, Settings, "Assets/Scenes" }) EnsureFolder(f);
+
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        PlayerSettings.companyName = "GraVR";
+        PlayerSettings.productName = "Wieza Czarodzieja";
+
+        // --- URP
+        var rendererPath = Settings + "/URP_Renderer.asset";
+        var assetPath = Settings + "/URP_Asset.asset";
+        var rendererData = AssetDatabase.LoadAssetAtPath<UniversalRendererData>(rendererPath);
+        if (!rendererData)
+        {
+            rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+            AssetDatabase.CreateAsset(rendererData, rendererPath);
+        }
+        rendererData.renderingMode = RenderingMode.ForwardPlus;
+        if (rendererData.postProcessData == null)
+            rendererData.postProcessData = AssetDatabase.LoadAssetAtPath<PostProcessData>(
+                "Packages/com.unity.render-pipelines.universal/Runtime/Data/PostProcessData.asset");
+        EditorUtility.SetDirty(rendererData);
+
+        var urp = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(assetPath);
+        if (!urp)
+        {
+            urp = UniversalRenderPipelineAsset.Create(rendererData);
+            AssetDatabase.CreateAsset(urp, assetPath);
+        }
+        urp.supportsHDR = true;
+        urp.msaaSampleCount = 4;
+        urp.shadowDistance = 90f;
+        urp.shadowCascadeCount = 2;
+        var so = new SerializedObject(urp);
+        SetProp(so, "m_SoftShadowsSupported", true);
+        SetProp(so, "m_MainLightShadowmapResolution", 2048);
+        SetProp(so, "m_AdditionalLightsRenderingMode", 1);
+        SetProp(so, "m_AdditionalLightsPerObjectLimit", 8);
+        SetProp(so, "m_RequireDepthTexture", false);
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(urp);
+
+        GraphicsSettings.defaultRenderPipeline = urp;
+        int current = QualitySettings.GetQualityLevel();
+        for (int i = 0; i < QualitySettings.names.Length; i++)
+        {
+            QualitySettings.SetQualityLevel(i, false);
+            QualitySettings.renderPipeline = urp;
+        }
+        QualitySettings.SetQualityLevel(current, false);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] URP ustawiony");
+    }
+
+    static void SetProp(SerializedObject so, string name, object value)
+    {
+        var p = so.FindProperty(name);
+        if (p == null) { Debug.LogWarning("[Builder] brak pola " + name); return; }
+        switch (value)
+        {
+            case bool b: p.boolValue = b; break;
+            case int i:
+                if (p.propertyType == SerializedPropertyType.Enum) p.intValue = i;
+                else p.intValue = i;
+                break;
+            case float f: p.floatValue = f; break;
+        }
+    }
+
+    static void SetupXR()
+    {
+        var group = BuildTargetGroup.Standalone;
+        XRGeneralSettingsPerBuildTarget perTarget;
+        if (!EditorBuildSettings.TryGetConfigObject(XRGeneralSettings.k_SettingsKey, out perTarget) || perTarget == null)
+        {
+            EnsureFolder("Assets/XR");
+            perTarget = ScriptableObject.CreateInstance<XRGeneralSettingsPerBuildTarget>();
+            AssetDatabase.CreateAsset(perTarget, "Assets/XR/XRGeneralSettingsPerBuildTarget.asset");
+            EditorBuildSettings.AddConfigObject(XRGeneralSettings.k_SettingsKey, perTarget, true);
+        }
+        if (!perTarget.HasSettingsForBuildTarget(group)) perTarget.CreateDefaultSettingsForBuildTarget(group);
+        if (!perTarget.HasManagerSettingsForBuildTarget(group)) perTarget.CreateDefaultManagerSettingsForBuildTarget(group);
+        var general = perTarget.SettingsForBuildTarget(group);
+        general.InitManagerOnStart = true;
+        bool ok = XRPackageMetadataStore.AssignLoader(general.Manager, "UnityEngine.XR.OpenXR.OpenXRLoader", group);
+        EditorUtility.SetDirty(perTarget);
+        EditorUtility.SetDirty(general);
+        EditorUtility.SetDirty(general.Manager);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] OpenXR loader przypisany: " + ok + ", loadery: " +
+                  string.Join(",", general.Manager.activeLoaders.Select(l => l ? l.name : "null")));
+
+        var oxr = OpenXRSettings.GetSettingsForBuildTargetGroup(group);
+        if (oxr == null)
+        {
+            Debug.LogWarning("[Builder] Brak OpenXRSettings - uruchom builder jeszcze raz po imporcie.");
+            return;
+        }
+        UnityEditor.XR.OpenXR.Features.FeatureHelpers.RefreshFeatures(group);
+        oxr.renderMode = OpenXRSettings.RenderMode.MultiPass;
+        var wanted = new[]
+        {
+            typeof(OculusTouchControllerProfile), typeof(MetaQuestTouchPlusControllerProfile),
+            typeof(MetaQuestTouchProControllerProfile), typeof(ValveIndexControllerProfile),
+            typeof(HTCViveControllerProfile), typeof(KHRSimpleControllerProfile),
+        };
+        var enabled = new List<string>();
+        foreach (var f in oxr.GetFeatures())
+        {
+            if (wanted.Contains(f.GetType()))
+            {
+                f.enabled = true;
+                enabled.Add(f.GetType().Name);
+                EditorUtility.SetDirty(f);
+            }
+        }
+        EditorUtility.SetDirty(oxr);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] OpenXR profile kontrolerow: " + string.Join(", ", enabled));
+    }
+
+    // ------------------------------------------------------------------ materials
+    static Color Hex(string hex)
+    {
+        ColorUtility.TryParseHtmlString("#" + hex, out var c);
+        return c;
+    }
+
+    static Material SaveMat(Material m, string path)
+    {
+        var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
+        if (existing)
+        {
+            existing.shader = m.shader;
+            existing.CopyPropertiesFromMaterial(m);
+            existing.shaderKeywords = m.shaderKeywords;
+            existing.renderQueue = m.renderQueue;
+            existing.globalIlluminationFlags = m.globalIlluminationFlags;
+            EditorUtility.SetDirty(existing);
+            return existing;
+        }
+        AssetDatabase.CreateAsset(m, path);
+        return m;
+    }
+
+    static Material Lit(string name, Color c, float metal, float smooth, float emit, string folder)
+    {
+        var m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+        m.SetColor("_BaseColor", c);
+        m.SetFloat("_Metallic", metal);
+        m.SetFloat("_Smoothness", smooth);
+        if (emit > 0)
+        {
+            m.EnableKeyword("_EMISSION");
+            m.SetColor("_EmissionColor", c.linear * emit);
+            m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+        }
+        return SaveMat(m, $"{folder}/{name}.mat");
+    }
+
+    static Material Unlit(string name, Color c)
+    {
+        var m = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { name = name };
+        m.SetColor("_BaseColor", c);
+        return SaveMat(m, $"{Mats}/FX/{name}.mat");
+    }
+
+    static Material ParticleMat(string name, Texture2D tex, bool additive)
+    {
+        var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { name = name };
+        m.SetTexture("_BaseMap", tex);
+        m.SetColor("_BaseColor", Color.white);
+        m.SetFloat("_Surface", 1f);
+        m.SetFloat("_Blend", additive ? 2f : 0f);
+        m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+        m.SetFloat("_DstBlend", additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+        m.SetFloat("_DstBlendAlpha", additive ? (float)BlendMode.One : (float)BlendMode.OneMinusSrcAlpha);
+        m.SetFloat("_ZWrite", 0f);
+        m.SetFloat("_Cull", 0f);
+        m.SetOverrideTag("RenderType", "Transparent");
+        m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        m.renderQueue = (int)RenderQueue.Transparent;
+        // pozwol URP poprawic keywordy, jesli helper istnieje
+        try
+        {
+            var t = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("UnityEditor.BaseShaderGUI")).FirstOrDefault(x => x != null);
+            var mi = t?.GetMethod("SetupMaterialBlendMode", new[] { typeof(Material) });
+            mi?.Invoke(null, new object[] { m });
+        }
+        catch (Exception e) { Debug.LogWarning("[Builder] SetupMaterialBlendMode: " + e.Message); }
+        return SaveMat(m, $"{Mats}/FX/{name}.mat");
+    }
+
+    static Texture2D SoftTexture()
+    {
+        string path = Mats + "/FX/SoftParticle.png";
+        if (!File.Exists(path))
+        {
+            const int s = 128;
+            var tex = new Texture2D(s, s, TextureFormat.RGBA32, false);
+            for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+            {
+                float dx = (x + 0.5f) / s * 2f - 1f, dy = (y + 0.5f) / s * 2f - 1f;
+                float d = Mathf.Sqrt(dx * dx + dy * dy);
+                float a = Mathf.Clamp01(1f - d);
+                a = a * a * (3f - 2f * a);
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+            }
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            AssetDatabase.ImportAsset(path);
+            var imp = (TextureImporter)AssetImporter.GetAtPath(path);
+            imp.alphaIsTransparency = true;
+            imp.wrapMode = TextureWrapMode.Clamp;
+            imp.sRGBTexture = true;
+            imp.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+    }
+
+    static void CreateMaterials()
+    {
+        Palette.Clear();
+        foreach (var d in PaletteDef)
+            Palette[d.name] = Lit(d.name, Hex(d.hex), d.metal, d.smooth, d.emit, Mats + "/Palette");
+
+        var soft = SoftTexture();
+        Fx["Add"] = ParticleMat("FxAdditive", soft, true);
+        Fx["Smoke"] = ParticleMat("FxSmoke", soft, false);
+        Fx["FireCore"] = Unlit("FireCore", new Color(5f, 1.9f, 0.45f));
+        Fx["OrbCore"] = Unlit("OrbCore", new Color(0.55f, 0.4f, 2.4f));
+        Fx["BarBack"] = Unlit("BarBack", new Color(0.08f, 0.06f, 0.05f));
+        Fx["BarFill"] = Unlit("BarFill", Color.white);
+        Fx["ManaFill"] = Unlit("ManaFill", new Color(0.35f, 0.65f, 1.8f));
+        Fx["Water"] = Lit("Water", new Color(0.1f, 0.33f, 0.45f), 0f, 0.93f, 0f, Mats + "/FX");
+
+        var sky = new Material(Shader.Find("Skybox/Procedural")) { name = "DuskSky" };
+        sky.SetFloat("_SunDisk", 2f);
+        sky.SetFloat("_SunSize", 0.06f);
+        sky.SetFloat("_SunSizeConvergence", 4f);
+        sky.SetFloat("_AtmosphereThickness", 1.35f);
+        sky.SetColor("_SkyTint", new Color(0.55f, 0.47f, 0.75f));
+        sky.SetColor("_GroundColor", new Color(0.28f, 0.24f, 0.3f));
+        sky.SetFloat("_Exposure", 1.15f);
+        Fx["Sky"] = SaveMat(sky, Mats + "/FX/DuskSky.mat");
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] Materialy: " + Palette.Count + " paleta + " + Fx.Count + " FX");
+    }
+
+    // ------------------------------------------------------------------ models
+    static void ConfigureModels()
+    {
+        foreach (var guid in AssetDatabase.FindAssets("t:Model", new[] { Models }))
+        {
+            var path = AssetDatabase.GUIDToAssetPath(guid);
+            var imp = AssetImporter.GetAtPath(path) as ModelImporter;
+            if (!imp) continue;
+            imp.globalScale = 1f;
+            imp.useFileScale = true;
+            imp.bakeAxisConversion = false;
+            imp.importNormals = ModelImporterNormals.Import;
+            imp.importAnimation = false;
+            imp.animationType = ModelImporterAnimationType.None;
+            imp.importCameras = false;
+            imp.importLights = false;
+            imp.importBlendShapes = false;
+            imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
+            foreach (var kv in Palette)
+                imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
+            imp.SaveAndReimport();
+        }
+        AssetDatabase.Refresh();
+
+        // kontrola orientacji: nos goblina powinien byc z przodu (+Z)
+        var gob = LoadModel("Goblin");
+        var head = FindDeep(gob.transform, "Head");
+        var mf = head ? head.GetComponent<MeshFilter>() : null;
+        if (mf)
+        {
+            var b = mf.sharedMesh.bounds;
+            Debug.Log($"[Builder] Goblin Head bounds min={b.min} max={b.max} localRot={head.localRotation.eulerAngles} localPos={head.localPosition}");
+        }
+        Debug.Log($"[Builder] Goblin root rot={gob.transform.localRotation.eulerAngles} scale={gob.transform.localScale}");
+        var tw = LoadModel("Tower");
+        var twb = tw.GetComponentInChildren<MeshFilter>().sharedMesh.bounds;
+        Debug.Log($"[Builder] Tower rot={tw.transform.localRotation.eulerAngles} bounds min={twb.min} max={twb.max}");
+        var staff = LoadModel("Staff");
+        var tip = FindDeep(staff.transform, "Tip");
+        Debug.Log("[Builder] Staff tip local=" + (tip ? tip.localPosition.ToString("F3") : "BRAK"));
+    }
+
+    static GameObject LoadModel(string name) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Models}/{name}.fbx");
+
+    static GameObject Place(string model, Transform parent, Vector3 pos, Quaternion rot, Vector3? scale = null)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(LoadModel(model));
+        if (parent) go.transform.SetParent(parent, false);
+        go.transform.SetPositionAndRotation(pos, rot);
+        if (scale.HasValue) go.transform.localScale = scale.Value;
+        return go;
+    }
+
+    static Transform FindDeep(Transform root, string name)
+    {
+        if (!root) return null;
+        foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            if (t.name == name) return t;
+        return null;
+    }
+
+    // ------------------------------------------------------------------ particles helpers
+    static Gradient Grad(params (float t, Color c)[] keys)
+    {
+        var g = new Gradient();
+        g.SetKeys(keys.Select(k => new GradientColorKey(k.c, k.t)).ToArray(),
+            keys.Select(k => new GradientAlphaKey(k.c.a, k.t)).ToArray());
+        return g;
+    }
+
+    static AnimationCurve Curve(params float[] kv)
+    {
+        var c = new AnimationCurve();
+        for (int i = 0; i < kv.Length; i += 2) c.AddKey(kv[i], kv[i + 1]);
+        return c;
+    }
+
+    static ParticleSystem PS(Transform parent, string name, Material mat, Action<ParticleSystem> cfg)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        var ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var r = go.GetComponent<ParticleSystemRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        r.receiveShadows = false;
+        var main = ps.main;
+        main.playOnAwake = true;
+        main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+        var shape = ps.shape;
+        shape.shapeType = ParticleSystemShapeType.Sphere;
+        shape.radius = 0.1f;
+        cfg(ps);
+        return ps;
+    }
+
+    static void Fire(ParticleSystem ps, float size, float rate, float speed, Color hot, bool world = true)
+    {
+        var m = ps.main;
+        m.loop = true;
+        m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.8f);
+        m.startSpeed = new ParticleSystem.MinMaxCurve(speed * 0.5f, speed);
+        m.startSize = new ParticleSystem.MinMaxCurve(size * 0.6f, size);
+        m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        m.startColor = hot;
+        m.simulationSpace = world ? ParticleSystemSimulationSpace.World : ParticleSystemSimulationSpace.Local;
+        m.gravityModifier = -0.05f;
+        m.maxParticles = 200;
+        var e = ps.emission;
+        e.rateOverTime = rate;
+        var sh = ps.shape;
+        sh.shapeType = ParticleSystemShapeType.Cone;
+        sh.angle = 10f;
+        sh.radius = size * 0.2f;
+        sh.rotation = new Vector3(-90f, 0f, 0f);
+        var col = ps.colorOverLifetime;
+        col.enabled = true;
+        col.color = Grad((0f, new Color(1f, 0.95f, 0.6f, 0f)), (0.15f, new Color(1f, 0.75f, 0.3f, 1f)),
+            (0.6f, new Color(1f, 0.35f, 0.08f, 0.8f)), (1f, new Color(0.5f, 0.08f, 0.02f, 0f)));
+        var sz = ps.sizeOverLifetime;
+        sz.enabled = true;
+        sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.6f, 0.3f, 1f, 1f, 0.1f));
+    }
+
+    static Light AddLight(Transform parent, string name, Color c, float intensity, float range, Vector3 local)
+    {
+        var go = new GameObject(name);
+        go.transform.SetParent(parent, false);
+        go.transform.localPosition = local;
+        var l = go.AddComponent<Light>();
+        l.type = LightType.Point;
+        l.color = c;
+        l.intensity = intensity;
+        l.range = range;
+        l.shadows = LightShadows.None;
+        return l;
+    }
+
+    static GameObject Sphere(Transform parent, string name, Material mat, float scale)
+    {
+        var s = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Object.DestroyImmediate(s.GetComponent<Collider>());
+        s.name = name;
+        s.transform.SetParent(parent, false);
+        s.transform.localScale = Vector3.one * scale;
+        var r = s.GetComponent<MeshRenderer>();
+        r.sharedMaterial = mat;
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        return s;
+    }
+
+    static T SavePrefab<T>(GameObject go, string name) where T : Component
+    {
+        var path = $"{Prefabs}/{name}.prefab";
+        var saved = PrefabUtility.SaveAsPrefabAsset(go, path);
+        Object.DestroyImmediate(go);
+        return saved.GetComponent<T>();
+    }
+
+    static GameObject SavePrefab(GameObject go, string name)
+    {
+        var path = $"{Prefabs}/{name}.prefab";
+        var saved = PrefabUtility.SaveAsPrefabAsset(go, path);
+        Object.DestroyImmediate(go);
+        return saved;
+    }
+
+    // ------------------------------------------------------------------ prefabs
+    static GameObject poofPrefab, sparklePrefab, chargeOrbPrefab, flamePrefab, emberPrefab;
+    static Explosion explosionPrefab;
+    static Fireball fireballPrefab;
+    static Goblin goblinPrefab, brutePrefab;
+    static GameObject potionRedPrefab, potionBluePrefab;
+
+    static void CreatePrefabs()
+    {
+        var add = Fx["Add"];
+        var smoke = Fx["Smoke"];
+
+        // --- Explosion
+        {
+            var root = new GameObject("Explosion");
+            PS(root.transform, "Fire", add, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 1f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.45f, 0.85f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(2.5f, 7.5f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.8f, 1.8f);
+                m.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(3f, 2f, 0.7f), new Color(3f, 0.9f, 0.25f));
+                m.gravityModifier = -0.15f;
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 40) });
+                var sh = ps.shape; sh.radius = 0.35f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 1)), (0.5f, new Color(1f, 0.5f, 0.2f, 0.8f)), (1f, new Color(0.4f, 0.05f, 0.02f, 0f)));
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.5f, 0.3f, 1.1f, 1f, 1.4f));
+                var lv = ps.limitVelocityOverLifetime; lv.enabled = true; lv.limit = 1.5f; lv.dampen = 0.25f;
+            });
+            PS(root.transform, "Smoke", smoke, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 1f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 2.2f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(1f, 3f);
+                m.startSize = new ParticleSystem.MinMaxCurve(1.2f, 2.4f);
+                m.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+                m.startColor = new Color(0.22f, 0.19f, 0.18f, 0.7f);
+                m.gravityModifier = -0.12f;
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0.05f, 14) });
+                var sh = ps.shape; sh.radius = 0.5f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 0f)), (0.15f, new Color(1, 1, 1, 0.8f)), (1f, new Color(1, 1, 1, 0f)));
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.6f, 1f, 1.7f));
+                var lv = ps.limitVelocityOverLifetime; lv.enabled = true; lv.limit = 0.6f; lv.dampen = 0.2f;
+            });
+            PS(root.transform, "Sparks", add, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 1f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(6f, 14f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.05f, 0.11f);
+                m.startColor = new Color(4f, 2.4f, 0.8f);
+                m.gravityModifier = 1.2f;
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 45) });
+                var sh = ps.shape; sh.radius = 0.2f;
+                var r = ps.GetComponent<ParticleSystemRenderer>();
+                r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = 0.04f; r.lengthScale = 2f;
+            });
+            var fl = AddLight(root.transform, "Flash", new Color(1f, 0.6f, 0.25f), 9f, 13f, Vector3.zero);
+            var ex = root.AddComponent<Explosion>();
+            ex.flash = fl;
+            explosionPrefab = SavePrefab<Explosion>(root, "Explosion");
+        }
+
+        // --- Poof (smierc goblina)
+        {
+            var root = new GameObject("Poof");
+            PS(root.transform, "Smoke", smoke, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 0.5f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.4f, 0.9f);
+                m.startColor = new Color(0.55f, 0.65f, 0.45f, 0.8f);
+                m.gravityModifier = -0.1f;
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 18) });
+                var sh = ps.shape; sh.radius = 0.35f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.5f, 1f, 1.5f));
+            });
+            poofPrefab = SavePrefab(root, "Poof");
+        }
+
+        // --- Sparkle (mikstury)
+        {
+            var root = new GameObject("Sparkle");
+            var ps = PS(root.transform, "Sparkle", add, p =>
+            {
+                var m = p.main; m.loop = false; m.duration = 0.5f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.4f, 1.4f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
+                m.startColor = Color.white;
+                m.gravityModifier = -0.25f;
+                var e = p.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 35) });
+                var sh = p.shape; sh.radius = 0.12f;
+                var col = p.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(2, 2, 2, 1)), (1f, new Color(1, 1, 1, 0)));
+            });
+            ps.transform.SetParent(null, false);
+            Object.DestroyImmediate(root);
+            sparklePrefab = SavePrefab(ps.gameObject, "Sparkle");
+        }
+
+        // --- Ember (iskierki na koncu rozdzki / dloni)
+        {
+            var root = new GameObject("Embers");
+            PS(root.transform, "Embers", add, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.4f, 0.8f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.03f, 0.15f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.012f, 0.035f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(4f, 1.6f, 0.4f), new Color(3f, 0.8f, 0.2f));
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                m.gravityModifier = -0.08f;
+                var e = ps.emission; e.rateOverTime = 14f;
+                var sh = ps.shape; sh.radius = 0.02f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 1)), (1f, new Color(1, 0.3f, 0.1f, 0)));
+            });
+            emberPrefab = SavePrefab(root, "Embers");
+        }
+
+        // --- Flame (pochodnie, ogniska)
+        {
+            var root = new GameObject("Flame");
+            PS(root.transform, "Fire", add, ps => Fire(ps, 0.42f, 28f, 1.1f, new Color(2.4f, 1.4f, 0.5f)));
+            PS(root.transform, "Embers", add, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.8f, 1.6f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 1.6f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.05f);
+                m.startColor = new Color(4f, 1.6f, 0.4f);
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                var e = ps.emission; e.rateOverTime = 5f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 20f; sh.radius = 0.05f; sh.rotation = new Vector3(-90, 0, 0);
+                var no = ps.noise; no.enabled = true; no.strength = 0.6f; no.frequency = 1.2f;
+            });
+            var l = AddLight(root.transform, "Light", new Color(1f, 0.58f, 0.25f), 2.4f, 8f, new Vector3(0, 0.25f, 0));
+            l.gameObject.AddComponent<Flicker>();
+            flamePrefab = SavePrefab(root, "Flame");
+        }
+
+        // --- Charge orb (ladowanie zaklecia)
+        {
+            var root = new GameObject("ChargeOrb");
+            Sphere(root.transform, "Core", Fx["FireCore"], 0.06f);
+            PS(root.transform, "Swirl", add, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(-0.35f, -0.2f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.07f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(3f, 1.5f, 0.4f), new Color(3f, 0.7f, 0.2f));
+                m.simulationSpace = ParticleSystemSimulationSpace.Local;
+                var e = ps.emission; e.rateOverTime = 45f;
+                var sh = ps.shape; sh.radius = 0.11f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.3f, new Color(1, 1, 1, 1)), (1f, new Color(1, 0.5f, 0.2f, 0.3f)));
+            });
+            AddLight(root.transform, "Light", new Color(1f, 0.55f, 0.2f), 1f, 2.5f, Vector3.zero);
+            chargeOrbPrefab = SavePrefab(root, "ChargeOrb");
+        }
+
+        // --- Fireball
+        {
+            var root = new GameObject("Fireball");
+            var vis = new GameObject("Visual");
+            vis.transform.SetParent(root.transform, false);
+            Sphere(vis.transform, "Core", Fx["FireCore"], 0.22f);
+            var halo = PS(vis.transform, "Halo", add, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = 0.15f;
+                m.startSpeed = 0f;
+                m.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.6f);
+                m.startColor = new Color(2.5f, 1.1f, 0.35f, 0.9f);
+                m.simulationSpace = ParticleSystemSimulationSpace.Local;
+                var e = ps.emission; e.rateOverTime = 40f;
+                var sh = ps.shape; sh.radius = 0.02f;
+            });
+            PS(root.transform, "Trail", add, ps =>
+            {
+                Fire(ps, 0.38f, 0f, 0.3f, new Color(2.6f, 1.3f, 0.4f));
+                var m = ps.main;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.25f, 0.5f);
+                m.gravityModifier = 0f;
+                var e = ps.emission; e.rateOverTime = 70f; e.rateOverDistance = 18f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.07f;
+            });
+            PS(root.transform, "Smoke", smoke, ps =>
+            {
+                var m = ps.main; m.loop = true;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.0f);
+                m.startSpeed = 0.2f;
+                m.startSize = new ParticleSystem.MinMaxCurve(0.25f, 0.45f);
+                m.startColor = new Color(0.2f, 0.18f, 0.18f, 0.45f);
+                m.simulationSpace = ParticleSystemSimulationSpace.World;
+                var e = ps.emission; e.rateOverTime = 0f; e.rateOverDistance = 6f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.2f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.6f, 1f, 1.8f));
+            });
+            var tr = root.AddComponent<TrailRenderer>();
+            tr.sharedMaterial = add;
+            tr.time = 0.22f;
+            tr.widthMultiplier = 0.32f;
+            tr.widthCurve = Curve(0f, 1f, 1f, 0f);
+            tr.colorGradient = Grad((0f, new Color(1f, 0.7f, 0.3f, 0.9f)), (1f, new Color(1f, 0.2f, 0.05f, 0f)));
+            tr.shadowCastingMode = ShadowCastingMode.Off;
+            tr.minVertexDistance = 0.05f;
+            AddLight(root.transform, "Light", new Color(1f, 0.55f, 0.2f), 4f, 7f, Vector3.zero);
+            var fb = root.AddComponent<Fireball>();
+            fb.explosionPrefab = explosionPrefab;
+            fb.visualRoot = vis;
+            fireballPrefab = SavePrefab<Fireball>(root, "Fireball");
+        }
+
+        // --- Goblins
+        goblinPrefab = MakeGoblin("Goblin", "Goblin", 1f, g =>
+        {
+            g.maxHp = 2f; g.speed = 2.3f; g.damage = 2f; g.attackInterval = 1.3f; g.points = 10;
+        });
+        brutePrefab = MakeGoblin("GoblinBrute", "GoblinBrute", 1.6f, g =>
+        {
+            g.maxHp = 7f; g.speed = 1.35f; g.damage = 6f; g.attackInterval = 1.9f; g.points = 50; g.isBrute = true;
+        });
+
+        // --- Potions
+        potionRedPrefab = MakePotion("PotionRed", Potion.Kind.Health, 0.19f);
+        potionBluePrefab = MakePotion("PotionBlue", Potion.Kind.Mana, 0.18f);
+        AssetDatabase.SaveAssets();
+        Debug.Log("[Builder] Prefaby gotowe");
+    }
+
+    static Goblin MakeGoblin(string model, string name, float scale, Action<Goblin> stats)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(LoadModel(model));
+        go.name = name;
+        go.transform.localScale = Vector3.one * scale;
+        var cap = go.AddComponent<CapsuleCollider>();
+        cap.center = new Vector3(0f, 0.65f, 0f);
+        cap.radius = 0.33f;
+        cap.height = 1.3f;
+        var rb = go.AddComponent<Rigidbody>();
+        rb.isKinematic = true;
+        rb.useGravity = false;
+        rb.interpolation = RigidbodyInterpolation.None;
+        var g = go.AddComponent<Goblin>();
+        g.poofPrefab = poofPrefab;
+        stats(g);
+        return SavePrefab<Goblin>(go, name);
+    }
+
+    static GameObject MakePotion(string model, Potion.Kind kind, float height)
+    {
+        var go = (GameObject)PrefabUtility.InstantiatePrefab(LoadModel(model));
+        go.name = model;
+        var rb = go.AddComponent<Rigidbody>();
+        rb.mass = 0.3f;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
+        rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        var cap = go.AddComponent<CapsuleCollider>();
+        cap.center = new Vector3(0f, height * 0.5f, 0f);
+        cap.radius = 0.06f;
+        cap.height = height;
+        var grab = go.AddComponent<XRGrabInteractable>();
+        grab.movementType = XRBaseInteractable.MovementType.Instantaneous;
+        grab.useDynamicAttach = true;
+        grab.throwOnDetach = true;
+        var p = go.AddComponent<Potion>();
+        p.kind = kind;
+        p.amount = kind == Potion.Kind.Health ? 35f : 100f;
+        p.neckLocal = new Vector3(0f, height - 0.02f, 0f);
+        p.sparklePrefab = sparklePrefab.GetComponentInChildren<ParticleSystem>();
+        return SavePrefab(go, model);
+    }
+
+    // ------------------------------------------------------------------ scene
+    static Collider islandCol;
+
+    static float Ground(Vector3 p, out Vector3 normal)
+    {
+        normal = Vector3.up;
+        if (islandCol && islandCol.Raycast(new Ray(new Vector3(p.x, 80f, p.z), Vector3.down), out var hit, 200f))
+        {
+            normal = hit.normal;
+            return hit.point.y;
+        }
+        return 0f;
+    }
+
+    static float Ground(Vector3 p) => Ground(p, out _);
+
+    static Vector3 Dir(float deg) => Quaternion.Euler(0f, deg, 0f) * Vector3.forward;
+
+    static void BuildScene()
+    {
+        var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+        var rnd = new Random(1234);
+        float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+
+        // --- swiatlo i atmosfera (zmierzch)
+        var sunGo = new GameObject("Sun");
+        var sun = sunGo.AddComponent<Light>();
+        sun.type = LightType.Directional;
+        sun.color = new Color(1f, 0.72f, 0.5f);
+        sun.intensity = 1.7f;
+        sun.shadows = LightShadows.Soft;
+        sun.shadowStrength = 0.8f;
+        sunGo.transform.rotation = Quaternion.Euler(17f, -140f, 0f);
+        RenderSettings.sun = sun;
+        RenderSettings.skybox = Fx["Sky"];
+        RenderSettings.ambientMode = AmbientMode.Trilight;
+        RenderSettings.ambientSkyColor = new Color(0.62f, 0.6f, 0.85f);
+        RenderSettings.ambientEquatorColor = new Color(0.82f, 0.62f, 0.52f);
+        RenderSettings.ambientGroundColor = new Color(0.27f, 0.28f, 0.22f);
+        RenderSettings.fog = true;
+        RenderSettings.fogMode = FogMode.Exponential;
+        RenderSettings.fogDensity = 0.0065f;
+        RenderSettings.fogColor = new Color(0.66f, 0.5f, 0.55f);
+
+        var volGo = new GameObject("PostProcessing");
+        var vol = volGo.AddComponent<Volume>();
+        vol.isGlobal = true;
+        vol.sharedProfile = CreatePostProfile();
+
+        var probeGo = new GameObject("ReflectionProbe");
+        probeGo.transform.position = new Vector3(0f, 10f, 0f);
+        var probe = probeGo.AddComponent<ReflectionProbe>();
+        probe.mode = ReflectionProbeMode.Realtime;
+        probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+        probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.NoTimeSlicing;
+        probe.size = new Vector3(400f, 120f, 400f);
+        probe.resolution = 128;
+
+        // --- teren
+        var env = new GameObject("Environment").transform;
+        var island = Place("Island", env, Vector3.zero, Quaternion.identity);
+        var mc = island.AddComponent<MeshCollider>();
+        mc.sharedMesh = island.GetComponentInChildren<MeshFilter>().sharedMesh;
+        islandCol = mc;
+        Physics.SyncTransforms();
+
+        var tower = Place("Tower", env, Vector3.zero, Quaternion.identity);
+        var tmc = tower.AddComponent<MeshCollider>();
+        tmc.sharedMesh = tower.GetComponentInChildren<MeshFilter>().sharedMesh;
+        tower.AddComponent<PassThrough>();
+
+        var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
+        water.name = "Water";
+        Object.DestroyImmediate(water.GetComponent<Collider>());
+        water.transform.SetParent(env, false);
+        water.transform.position = new Vector3(0f, -1.4f, 0f);
+        water.transform.localScale = new Vector3(120f, 1f, 120f);
+        water.GetComponent<MeshRenderer>().sharedMaterial = Fx["Water"];
+
+        var mountains = new GameObject("Mountains").transform;
+        mountains.SetParent(env, false);
+        for (int i = 0; i < 18; i++)
+        {
+            float a = i * 20f + R(-7f, 7f);
+            float r = R(150f, 230f);
+            float w = R(50f, 95f);
+            Place(i % 2 == 0 ? "MountainA" : "MountainB", mountains, Dir(a) * r + Vector3.down * 6f,
+                Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(w, R(35f, 80f), w * R(0.8f, 1.2f)));
+        }
+
+        // --- obozy goblinow + pochodnie wzdluz sciezek
+        var camps = new GameObject("GoblinCamps").transform;
+        camps.SetParent(env, false);
+        var campCenters = new List<Vector3>();
+        var torches = new GameObject("Torches").transform;
+        torches.SetParent(env, false);
+        foreach (var pa in PathAngles)
+        {
+            var d = Dir(pa);
+            var right = Vector3.Cross(Vector3.up, d);
+            var c = d * 55f;
+            campCenters.Add(c);
+            foreach (var s in new[] { -1f, 1f })
+            {
+                var tp = c + right * s * R(5.5f, 7f) + d * R(0f, 3f);
+                tp.y = Ground(tp);
+                Place("Tent", camps, tp, Quaternion.LookRotation(-d) * Quaternion.Euler(0, R(-25f, 25f), 0));
+            }
+            var cf = c - d * 1.5f;
+            cf.y = Ground(cf);
+            Place("Campfire", camps, cf, Quaternion.Euler(0, R(0, 360), 0));
+            var fire = (GameObject)PrefabUtility.InstantiatePrefab(flamePrefab, camps);
+            fire.transform.position = cf + Vector3.up * 0.1f;
+            fire.transform.localScale = Vector3.one * 2.2f;
+            fire.GetComponentInChildren<Light>().range = 14f;
+
+            foreach (var r in new[] { 16f, 30f })
+            foreach (var s in new[] { -1f, 1f })
+            {
+                var p = d * r + right * s * 2.9f;
+                p.y = Ground(p);
+                Torch(torches, p, r < 20f);
+            }
+        }
+        // pochodnie przy bramie i na blankach
+        foreach (var s in new[] { -1f, 1f })
+        {
+            Torch(torches, new Vector3(1.75f * s, 0f, 4.75f), true);
+            float a = 62f * s * Mathf.Deg2Rad;
+            Torch(torches, new Vector3(Mathf.Sin(a) * 3.72f, 9.56f, Mathf.Cos(a) * 3.72f), true);
+        }
+
+        // --- las i skaly
+        var trees = new GameObject("Trees").transform;
+        trees.SetParent(env, false);
+        int placed = 0;
+        for (int tries = 0; tries < 3000 && placed < 230; tries++)
+        {
+            float a = R(-180f, 180f);
+            float r = R(13f, 74f);
+            if (NearPath(a, r, 5f) || campCenters.Any(cc => (Dir(a) * r - cc).magnitude < 10f)) continue;
+            var p = Dir(a) * r;
+            p.y = Ground(p, out var n);
+            if (p.y < -0.3f || n.y < 0.75f) continue;
+            bool pine = r > 36f ? rnd.NextDouble() < 0.75 : rnd.NextDouble() < 0.35;
+            float sc = R(0.8f, 1.5f) * (r > 45f ? 1.25f : 1f);
+            var t = Place(pine ? "PineTree" : "RoundTree", trees, p + Vector3.down * 0.1f, Quaternion.Euler(0, R(0, 360), 0), Vector3.one * sc);
+            GameObjectUtility.SetStaticEditorFlags(t, StaticEditorFlags.BatchingStatic);
+            placed++;
+        }
+        var rocks = new GameObject("Rocks").transform;
+        rocks.SetParent(env, false);
+        for (int i = 0, tries = 0; i < 50 && tries < 1000; tries++)
+        {
+            float a = R(-180f, 180f);
+            float r = R(9f, 78f);
+            if (NearPath(a, r, 3f)) continue;
+            var p = Dir(a) * r;
+            p.y = Ground(p);
+            if (p.y < -2f) continue;
+            float sc = R(0.4f, 1.6f);
+            var rk = Place(i % 2 == 0 ? "RockA" : "RockB", rocks, p + Vector3.down * 0.15f,
+                Quaternion.Euler(R(-8, 8), R(0, 360), R(-8, 8)), new Vector3(sc, sc * R(0.7f, 1.2f), sc));
+            GameObjectUtility.SetStaticEditorFlags(rk, StaticEditorFlags.BatchingStatic);
+            i++;
+        }
+
+        // swietliki
+        var flies = PS(env, "Fireflies", Fx["Add"], ps =>
+        {
+            var m = ps.main; m.loop = true; m.prewarm = true;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(6f, 10f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.25f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.07f, 0.14f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(1.6f, 2.2f, 0.6f), new Color(2.2f, 1.6f, 0.5f));
+            m.maxParticles = 400;
+            var e = ps.emission; e.rateOverTime = 35f;
+            var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(110f, 7f, 110f);
+            var col = ps.colorOverLifetime; col.enabled = true;
+            col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.2f, new Color(1, 1, 1, 1)), (0.8f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+            var no = ps.noise; no.enabled = true; no.strength = 0.5f; no.frequency = 0.25f;
+        });
+        flies.transform.position = new Vector3(0f, 3.5f, 0f);
+
+        // --- gracz
+        var gameplay = new GameObject("Gameplay").transform;
+        var originAsset = AssetDatabase.LoadAssetAtPath<GameObject>(StarterAssets + "/Prefabs/XR Origin (XR Rig).prefab");
+        var origin = (GameObject)PrefabUtility.InstantiatePrefab(originAsset);
+        PrefabUtility.UnpackPrefabInstance(origin, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        origin.transform.position = PlayerPos;
+        origin.transform.rotation = Quaternion.identity;
+        ConfigureRig(origin);
+
+        var rightCtl = FindDeep(origin.transform, "Right Controller");
+        var leftCtl = FindDeep(origin.transform, "Left Controller");
+        var rightVisual = FindDeep(rightCtl, "Right Controller Visual");
+        if (rightVisual) rightVisual.gameObject.SetActive(false);   // prawa reka trzyma rozdzke
+        foreach (var ctl in new[] { rightCtl, leftCtl })
+        {
+            var poke = FindDeep(ctl, "Poke Interactor");
+            if (poke) poke.gameObject.SetActive(false);              // brak UI do klikania
+        }
+        FixStarterMaterials();
+
+        var staff = Place("Staff", rightCtl, Vector3.zero, Quaternion.identity);
+        staff.transform.localPosition = new Vector3(0f, -0.01f, 0.02f);
+        staff.transform.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+        foreach (var r in staff.GetComponentsInChildren<Renderer>()) r.shadowCastingMode = ShadowCastingMode.Off;
+        var tip = FindDeep(staff.transform, "Tip");
+        var tipEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, tip);
+        tipEmbers.transform.localPosition = Vector3.zero;
+
+        var palm = new GameObject("Palm").transform;
+        palm.SetParent(leftCtl, false);
+        palm.localPosition = new Vector3(0f, -0.02f, 0.07f);
+        var palmEmbers = (GameObject)PrefabUtility.InstantiatePrefab(emberPrefab, palm);
+        palmEmbers.transform.localPosition = Vector3.zero;
+
+        var actions = AssetDatabase.LoadAllAssetsAtPath(StarterAssets + "/XRI Default Input Actions.inputactions")
+            .OfType<InputActionReference>().ToList();
+        InputActionReference Act(string n)
+        {
+            var a = actions.FirstOrDefault(x => x.name == n);
+            if (!a) Debug.LogError("[Builder] Brak akcji " + n + ". Dostepne: " + string.Join(" | ", actions.Select(x => x.name).Take(40)));
+            return a;
+        }
+
+        var rightSpell = rightCtl.gameObject.AddComponent<SpellHand>();
+        rightSpell.trigger = new InputActionProperty(Act("XRI Right Interaction/Activate Value"));
+        rightSpell.castPoint = tip;
+        rightSpell.fireballPrefab = fireballPrefab;
+        rightSpell.chargeOrbPrefab = chargeOrbPrefab;
+        var leftSpell = leftCtl.gameObject.AddComponent<SpellHand>();
+        leftSpell.trigger = new InputActionProperty(Act("XRI Left Interaction/Activate Value"));
+        leftSpell.castPoint = palm;
+        leftSpell.fireballPrefab = fireballPrefab;
+        leftSpell.chargeOrbPrefab = chargeOrbPrefab;
+
+        var cam = origin.GetComponentInChildren<Camera>(true);
+        cam.farClipPlane = 1500f;
+        cam.nearClipPlane = 0.03f;
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.GetUniversalAdditionalCameraData().renderPostProcessing = true;
+        cam.gameObject.tag = "MainCamera";
+
+        // --- stol z miksturami
+        var table = Place("PotionTable", gameplay, new Vector3(-1.95f, 9.0f, 1.1f), Quaternion.Euler(0f, 90f, 0f));
+        var tbc = table.AddComponent<MeshCollider>();
+        tbc.sharedMesh = table.GetComponentInChildren<MeshFilter>().sharedMesh;
+        table.AddComponent<PassThrough>();
+        float[] xs = { -0.22f, -0.07f, 0.08f, 0.23f };
+        for (int i = 0; i < xs.Length; i++)
+        {
+            var local = new Vector3(xs[i], 0.885f, i % 2 == 0 ? 0.05f : -0.06f);
+            var pos = table.transform.TransformPoint(local);
+            var pot = (GameObject)PrefabUtility.InstantiatePrefab(i % 2 == 0 ? potionRedPrefab : potionBluePrefab, gameplay);
+            pot.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, R(0, 360), 0f));
+        }
+
+        // --- tablica HUD
+        var hud = BuildHud(gameplay);
+
+        // --- kula startowa
+        var orbGo = new GameObject("StartOrb");
+        orbGo.transform.SetParent(gameplay, false);
+        orbGo.transform.position = new Vector3(0f, 10.15f, 2.45f);
+        var orbCol = orbGo.AddComponent<SphereCollider>();
+        orbCol.radius = 0.3f;
+        var orbVis = new GameObject("Visual");
+        orbVis.transform.SetParent(orbGo.transform, false);
+        var bob = new GameObject("Bob");
+        bob.transform.SetParent(orbVis.transform, false);
+        bob.AddComponent<Bob>();
+        Sphere(bob.transform, "Core", Fx["OrbCore"], 0.3f);
+        PS(bob.transform, "Swirl", Fx["Add"], ps =>
+        {
+            var m = ps.main; m.loop = true; m.prewarm = true;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.1f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(0.05f, 0.2f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.08f);
+            m.startColor = new ParticleSystem.MinMaxGradient(new Color(2.5f, 1f, 5f), new Color(1f, 2f, 5f));
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            var e = ps.emission; e.rateOverTime = 40f;
+            var sh = ps.shape; sh.radius = 0.2f;
+            var vel = ps.velocityOverLifetime; vel.enabled = true; vel.orbitalY = 2.5f; vel.space = ParticleSystemSimulationSpace.Local;
+            var col = ps.colorOverLifetime; col.enabled = true;
+            col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.3f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+        });
+        AddLight(bob.transform, "Light", new Color(0.6f, 0.5f, 1f), 0.7f, 2.5f, Vector3.zero);
+        var startOrb = orbGo.AddComponent<StartOrb>();
+        startOrb.visual = orbVis;
+
+        // runy - poswiata
+        AddLight(gameplay, "RuneLight", new Color(0.3f, 0.85f, 1f), 0.9f, 3.5f, new Vector3(0f, 9.3f, 0f));
+        AddLight(gameplay, "PlayerFill", new Color(1f, 0.8f, 0.6f), 0.7f, 6f, PlayerPos + new Vector3(0f, 2.2f, -0.5f));
+
+        // --- logika gry
+        var gmGo = new GameObject("GameManager");
+        gmGo.transform.SetParent(gameplay, false);
+        var spawner = gmGo.AddComponent<WaveSpawner>();
+        spawner.goblinPrefab = goblinPrefab;
+        spawner.brutePrefab = brutePrefab;
+        spawner.towerCenter = tower.transform;
+        spawner.pathAngles = PathAngles;
+        var gm = gmGo.AddComponent<GameManager>();
+        gm.spawner = spawner;
+        gm.hud = hud;
+        gm.startOrb = startOrb;
+        gm.ground = islandCol;
+        gm.towerCenter = tower.transform;
+        gm.hands = new[] { tip, palm };
+
+        var simGo = new GameObject("XRSimulatorLauncher");
+        simGo.transform.SetParent(gameplay, false);
+        var sim = simGo.AddComponent<XRSimulatorLauncher>();
+        sim.simulatorPrefab = AssetDatabase.LoadAssetAtPath<GameObject>(XriSamples + "/XR Interaction Simulator/XR Interaction Simulator.prefab");
+        if (!sim.simulatorPrefab) Debug.LogWarning("[Builder] Nie znaleziono prefabu XR Interaction Simulator");
+
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
+        Debug.Log($"[Builder] Scena zapisana: {ScenePath} (drzewa: {placed})");
+    }
+
+    static void FixStarterMaterials()
+    {
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        var unlit = Shader.Find("Universal Render Pipeline/Unlit");
+        foreach (var guid in AssetDatabase.FindAssets("t:Material", new[] { StarterAssets + "/Materials" }))
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(guid));
+            if (!m || !m.shader) continue;
+            var sn = m.shader.name;
+            if (sn == "Standard" || sn.StartsWith("Legacy") || sn.StartsWith("Unlit/") || sn.Contains("InternalErrorShader"))
+            {
+                Color c = m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+                m.shader = sn.StartsWith("Unlit/") ? unlit : lit;
+                m.SetColor("_BaseColor", c);
+                if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.4f);
+                EditorUtility.SetDirty(m);
+                Debug.Log("[Builder] Material sampla -> URP: " + m.name + " (" + sn + ")");
+            }
+        }
+    }
+
+    static bool NearPath(float angle, float r, float halfWidth)
+    {
+        if (r > 60f) return false;
+        foreach (var p in PathAngles)
+        {
+            float d = Mathf.Abs(Mathf.DeltaAngle(angle, p)) * Mathf.Deg2Rad * r;
+            if (d < halfWidth) return true;
+        }
+        return false;
+    }
+
+    static void Torch(Transform parent, Vector3 pos, bool withLight)
+    {
+        var t = Place("Torch", parent, pos, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f));
+        var f = (GameObject)PrefabUtility.InstantiatePrefab(flamePrefab, t.transform);
+        f.transform.localPosition = new Vector3(0f, 1.2f, 0f);
+        if (!withLight)
+        {
+            var l = f.GetComponentInChildren<Light>();
+            if (l) Object.DestroyImmediate(l.gameObject);
+        }
+    }
+
+    static void ConfigureRig(GameObject origin)
+    {
+        var loco = FindDeep(origin.transform, "Locomotion");
+        foreach (var n in new[] { "Move", "Teleportation", "Climb", "Grab Move", "Jump", "Gravity", "Climb Teleport" })
+        {
+            var t = FindDeep(loco, n);
+            if (t) t.gameObject.SetActive(false);
+        }
+        int managers = 0;
+        foreach (var mb in origin.GetComponentsInChildren<MonoBehaviour>(true))
+        {
+            if (!mb || mb.GetType().Name != "ControllerInputActionManager") continue;
+            managers++;
+            var so = new SerializedObject(mb);
+            var tp = so.FindProperty("m_TeleportInteractor");
+            if (tp != null)
+            {
+                var ti = tp.objectReferenceValue as Component;
+                if (ti) ti.gameObject.SetActive(false);
+                tp.objectReferenceValue = null;
+            }
+            var sm = so.FindProperty("m_SmoothMotionEnabled");
+            if (sm != null) sm.boolValue = true;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+        Debug.Log("[Builder] Rig: wylaczono chodzenie/teleport, managerow kontrolerow: " + managers);
+    }
+
+    static void LogHierarchy(Transform t, int depth)
+    {
+        if (!t || depth > 3) return;
+        var comps = string.Join(",", t.GetComponents<Component>().Where(c => c && !(c is Transform)).Select(c => c.GetType().Name));
+        Debug.Log("[Builder] " + new string(' ', depth * 2) + t.name + (t.gameObject.activeSelf ? "" : " (off)") + " [" + comps + "]");
+        foreach (Transform c in t) LogHierarchy(c, depth + 1);
+    }
+
+    static HudBoard BuildHud(Transform parent)
+    {
+        var eye = PlayerPos + Vector3.up * 1.6f;
+        var boardRoot = new GameObject("HudBoard").transform;
+        boardRoot.SetParent(parent, false);
+        boardRoot.position = new Vector3(1.95f, 9.0f, 2.2f);
+        var flat = boardRoot.position - eye; flat.y = 0f;
+        boardRoot.rotation = Quaternion.LookRotation(flat.normalized);
+
+        GameObject Box(string n, Transform p, Vector3 lp, Vector3 s, Material m)
+        {
+            var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            b.name = n;
+            Object.DestroyImmediate(b.GetComponent<Collider>());
+            b.transform.SetParent(p, false);
+            b.transform.localPosition = lp;
+            b.transform.localScale = s;
+            b.GetComponent<MeshRenderer>().sharedMaterial = m;
+            return b;
+        }
+
+        Box("Post", boardRoot, new Vector3(0f, 0.55f, 0.06f), new Vector3(0.08f, 1.1f, 0.08f), Palette["WoodDark"]);
+        Box("Board", boardRoot, new Vector3(0f, 1.36f, 0f), new Vector3(1.08f, 0.74f, 0.05f), Palette["WoodDark"]);
+        Box("FrameTop", boardRoot, new Vector3(0f, 1.74f, -0.01f), new Vector3(1.16f, 0.05f, 0.07f), Palette["Wood"]);
+        Box("FrameBottom", boardRoot, new Vector3(0f, 0.98f, -0.01f), new Vector3(1.16f, 0.05f, 0.07f), Palette["Wood"]);
+        Box("FrameL", boardRoot, new Vector3(-0.565f, 1.36f, -0.01f), new Vector3(0.05f, 0.8f, 0.07f), Palette["Wood"]);
+        Box("FrameR", boardRoot, new Vector3(0.565f, 1.36f, -0.01f), new Vector3(0.05f, 0.8f, 0.07f), Palette["Wood"]);
+
+        var parchment = new Color(0.98f, 0.92f, 0.75f);
+        var gold = new Color(1f, 0.8f, 0.35f);
+        float z = -0.03f;
+        TextMesh T(string text, Vector3 lp, float h, Color c, TextAnchor a)
+        {
+            var tm = TextUtil.Make(boardRoot, text, h, c, a);
+            tm.transform.localPosition = new Vector3(lp.x, lp.y, z);
+            return tm;
+        }
+
+        var hud = boardRoot.gameObject.AddComponent<HudBoard>();
+        hud.boardRoot = boardRoot.gameObject;
+        T("Wieża Czarodzieja", new Vector3(0f, 1.655f, 0f), 0.06f, gold, TextAnchor.MiddleCenter);
+        hud.waveText = T("Fala  -", new Vector3(-0.47f, 1.56f, 0f), 0.05f, parchment, TextAnchor.MiddleLeft);
+        hud.scoreText = T("Wynik  0", new Vector3(0.02f, 1.56f, 0f), 0.05f, parchment, TextAnchor.MiddleLeft);
+        hud.hpText = T("Wieża  100", new Vector3(-0.47f, 1.465f, 0f), 0.04f, parchment, TextAnchor.MiddleLeft);
+        hud.manaText = T("Mana  100", new Vector3(-0.47f, 1.295f, 0f), 0.04f, parchment, TextAnchor.MiddleLeft);
+        hud.bestText = T("Rekord  0", new Vector3(-0.47f, 1.07f, 0f), 0.04f, gold, TextAnchor.MiddleLeft);
+
+        Transform Bar(string n, float y, Material fill, out Renderer fillR)
+        {
+            Box(n + "Back", boardRoot, new Vector3(0f, y, z * 0.5f), new Vector3(0.94f, 0.055f, 0.012f), Fx["BarBack"]);
+            var pivot = new GameObject(n + "Pivot").transform;
+            pivot.SetParent(boardRoot, false);
+            pivot.localPosition = new Vector3(-0.45f, y, z * 0.8f);
+            var f = Box(n + "Fill", pivot, new Vector3(0.45f, 0f, 0f), new Vector3(0.9f, 0.038f, 0.012f), fill);
+            fillR = f.GetComponent<Renderer>();
+            return pivot;
+        }
+
+        hud.hpFill = Bar("Hp", 1.405f, Fx["BarFill"], out var hpR);
+        hud.hpFillRenderer = hpR;
+        hud.manaFill = Bar("Mana", 1.235f, Fx["ManaFill"], out _);
+        T("Rozdzka i lewa dlon: spust", new Vector3(-0.47f, 1.155f, 0f), 0.028f, parchment * 0.85f, TextAnchor.MiddleLeft);
+
+        // duzy napis nad polem bitwy
+        var big = new GameObject("BigMessage").transform;
+        big.SetParent(parent, false);
+        big.position = new Vector3(0f, 13.4f, 11f);
+        var bf = big.position - eye; bf.y = 0f;
+        big.rotation = Quaternion.LookRotation(bf.normalized);
+        hud.bigText = TextUtil.Make(big, "Wieża Czarodzieja", 0.85f, gold, TextAnchor.MiddleCenter);
+        hud.subText = TextUtil.Make(big, "", 0.3f, Color.white, TextAnchor.UpperCenter);
+        hud.subText.transform.localPosition = new Vector3(0f, -0.6f, 0f);
+
+        // instrukcja nad kula
+        var info = new GameObject("MenuInfo").transform;
+        info.SetParent(parent, false);
+        info.position = new Vector3(0f, 10.62f, 2.6f);
+        var inf = info.position - eye; inf.y = 0f;
+        info.rotation = Quaternion.LookRotation(inf.normalized);
+        var txt = TextUtil.Make(info,
+            "SPUST - ładuj kulę ognia, puść aby rzucić\n" +
+            "Machnij ręką = mocniejszy i dalszy rzut\n" +
+            "GRIP - złap miksturę i przyłóż do ust\n" +
+            "Czerwona leczy wieżę, niebieska daje manę",
+            0.032f, parchment, TextAnchor.LowerCenter);
+        txt.lineSpacing = 1.1f;
+        hud.menuInfo = info.gameObject;
+        return hud;
+    }
+
+    static VolumeProfile CreatePostProfile()
+    {
+        var path = Settings + "/PostFX.asset";
+        AssetDatabase.DeleteAsset(path);
+        var profile = ScriptableObject.CreateInstance<VolumeProfile>();
+        AssetDatabase.CreateAsset(profile, path);
+
+        var bloom = profile.Add<Bloom>(true);
+        bloom.threshold.value = 1.0f;
+        bloom.intensity.value = 1.4f;
+        bloom.scatter.value = 0.72f;
+        var tone = profile.Add<Tonemapping>(true);
+        tone.mode.value = TonemappingMode.ACES;
+        var ca = profile.Add<ColorAdjustments>(true);
+        ca.postExposure.value = 0.35f;
+        ca.contrast.value = 12f;
+        ca.saturation.value = 18f;
+        var vig = profile.Add<Vignette>(true);
+        vig.intensity.value = 0.18f;
+        vig.smoothness.value = 0.5f;
+        foreach (var c in profile.components) AssetDatabase.AddObjectToAsset(c, profile);
+        EditorUtility.SetDirty(profile);
+        AssetDatabase.SaveAssets();
+        return profile;
+    }
+
+    // ------------------------------------------------------------------ screenshots (podglad / README)
+    public static void BuildAndShotsBatch()
+    {
+        try
+        {
+            BuildAll();
+            CaptureShots();
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    public static void CaptureShotsBatch()
+    {
+        try
+        {
+            CaptureShots();
+            EditorApplication.Exit(0);
+        }
+        catch (Exception e)
+        {
+            Debug.LogException(e);
+            EditorApplication.Exit(1);
+        }
+    }
+
+    [MenuItem("Wieża/Zrób screenshoty")]
+    public static void CaptureShots()
+    {
+        EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+        Directory.CreateDirectory("Docs");
+        bool asyncWas = EditorSettings.asyncShaderCompilation;
+        EditorSettings.asyncShaderCompilation = false;
+        var temp = new List<GameObject>();
+
+        // kilka goblinow i kula ognia do zdjecia
+        var gob = AssetDatabase.LoadAssetAtPath<GameObject>(Prefabs + "/Goblin.prefab");
+        var brute = AssetDatabase.LoadAssetAtPath<GameObject>(Prefabs + "/GoblinBrute.prefab");
+        var island = GameObject.Find("Island");
+        var col = island ? island.GetComponent<Collider>() : null;
+        islandCol = col;
+        var rnd = new Random(5);
+        foreach (var pa in PathAngles)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float r = 9f + i * 5.5f + (float)rnd.NextDouble() * 3f;
+                var d = Dir(pa + (float)rnd.NextDouble() * 6f - 3f);
+                var p = d * r + Vector3.Cross(Vector3.up, d) * ((float)rnd.NextDouble() * 2f - 1f);
+                p.y = Ground(p);
+                var g = (GameObject)PrefabUtility.InstantiatePrefab(i == 2 && pa == 0f ? brute : gob);
+                g.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-d));
+                PoseGoblin(g.transform, i);
+                temp.Add(g);
+            }
+        }
+        var fb = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Prefabs + "/Fireball.prefab"));
+        fb.transform.position = new Vector3(0.6f, 10.2f, 6.5f);
+        fb.transform.rotation = Quaternion.LookRotation(new Vector3(0f, -0.3f, 1f));
+        temp.Add(fb);
+        var ex = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>(Prefabs + "/Explosion.prefab"));
+        ex.transform.position = Dir(50f) * 15f + Vector3.up * 0.5f;
+        temp.Add(ex);
+
+        foreach (var ps in Object.FindObjectsByType<ParticleSystem>(FindObjectsInactive.Exclude))
+        {
+            if (ps.transform.parent && ps.transform.parent.GetComponentInParent<ParticleSystem>()) continue;
+            ps.Simulate(ps.GetComponentInParent<Explosion>() ? 0.25f : 1.5f, true, true);
+        }
+
+        Shot("Docs/screenshot_gracz.png", new Vector3(0.15f, 10.65f, 1.3f), new Vector3(0f, 6f, 24f), 85f);  // rozgrzewka shaderow
+        Shot("Docs/screenshot_gracz.png", new Vector3(0.15f, 10.65f, 1.3f), new Vector3(0f, 6f, 24f), 85f);
+        Shot("Docs/screenshot_wieza.png", new Vector3(-16f, 9f, 26f), new Vector3(0f, 6f, 0f), 60f);
+        Shot("Docs/screenshot_stol.png", new Vector3(-0.2f, 10.6f, 1.9f), new Vector3(-1.9f, 9.7f, 1.1f), 70f);
+        Shot("Docs/screenshot_tablica.png", new Vector3(0.3f, 10.6f, 1.5f), new Vector3(1.95f, 10.3f, 2.2f), 60f);
+        foreach (var t in temp) Object.DestroyImmediate(t);
+        EditorSettings.asyncShaderCompilation = asyncWas;
+        Debug.Log("[Builder] Screenshoty zapisane w Docs/");
+    }
+
+    static void PoseGoblin(Transform g, int i)
+    {
+        float s = Mathf.Sin(i * 1.7f);
+        var legL = FindDeep(g, "LegL"); var legR = FindDeep(g, "LegR");
+        var armL = FindDeep(g, "ArmL"); var armR = FindDeep(g, "ArmR");
+        if (legL) legL.localRotation = Quaternion.Euler(s * 35f, 0, 0);
+        if (legR) legR.localRotation = Quaternion.Euler(-s * 35f, 0, 0);
+        if (armL) armL.localRotation = Quaternion.Euler(-s * 30f, 0, 0);
+        if (armR) armR.localRotation = Quaternion.Euler(i % 2 == 0 ? -140f : -20f, 0, 0);
+    }
+
+    static void Shot(string file, Vector3 pos, Vector3 look, float fov)
+    {
+        var go = new GameObject("ShotCam");
+        var cam = go.AddComponent<Camera>();
+        cam.transform.position = pos;
+        cam.transform.rotation = Quaternion.LookRotation(look - pos);
+        cam.fieldOfView = fov;
+        cam.nearClipPlane = 0.03f;
+        cam.farClipPlane = 1500f;
+        cam.clearFlags = CameraClearFlags.Skybox;
+        cam.allowHDR = true;
+        cam.allowMSAA = true;
+        var data = cam.GetUniversalAdditionalCameraData();
+        data.renderPostProcessing = true;
+        data.antialiasing = AntialiasingMode.SubpixelMorphologicalAntiAliasing;
+        const int w = 1600, h = 900;
+        var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4 };
+        cam.targetTexture = rt;
+        cam.Render();
+        RenderTexture.active = rt;
+        var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+        tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+        tex.Apply();
+        File.WriteAllBytes(file, tex.EncodeToPNG());
+        RenderTexture.active = null;
+        cam.targetTexture = null;
+        Object.DestroyImmediate(rt);
+        Object.DestroyImmediate(tex);
+        Object.DestroyImmediate(go);
+    }
+}
