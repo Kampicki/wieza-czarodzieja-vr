@@ -377,7 +377,7 @@ namespace WizardTower
             int coins = Mathf.Max(1, Mathf.RoundToInt(points * 0.2f * Heroes.Current.coinMul));
             AddCoins(coins);
             if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
-            if (screen) screen.HitMarker(true);
+            if (screen) screen.HitMarker(at + Vector3.up, true);
             Sfx.Play(Sfx.Id.Coin, Pos(), 0.22f, Random.Range(1.1f, 1.3f), 0f);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + coins, new Color(1f, 0.85f, 0.3f), 0.55f);
         }
@@ -406,10 +406,10 @@ namespace WizardTower
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!  +" + bonus, new Color(1f, 0.4f, 0.9f), 1.1f);
         }
 
-        /// <summary>Kazde trafienie strzala: czerwony celownik (PC), drgniecie kontrolerow (VR), krotkie zamrozenie przy zabiciu.</summary>
+        /// <summary>Kazde trafienie strzala: X w trafionym miejscu (PC), drgniecie kontrolerow (VR), krotkie zamrozenie przy zabiciu.</summary>
         public void OnArrowHit(Vector3 at, bool head, bool killed)
         {
-            if (screen) screen.HitMarker(killed, head);
+            if (screen) screen.HitMarker(at, killed, head);
             if (Platform.IsVR) Haptics.Pulse(killed ? 0.55f : head ? 0.5f : 0.3f, killed ? 0.09f : 0.05f);
             if (killed) HitStop(head ? 0.09f : 0.05f);
         }
@@ -436,7 +436,7 @@ namespace WizardTower
 
         public void Crit(Vector3 at, bool headshot = false)
         {
-            if (screen) screen.HitMarker(false, headshot);
+            if (screen) screen.HitMarker(at, false, headshot);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 2.2f, headshot ? "W GŁOWĘ!" : "KRYTYK!", new Color(1f, 0.9f, 0.3f), 0.8f);
         }
 

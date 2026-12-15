@@ -98,8 +98,8 @@ namespace WizardTower
                 dead = 0;
                 foreach (var d in dummies) if (!d || d.IsDead) dead++;
                 Show(2, "Zestrzel gobliny",
-                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nZ daleka celuj " + K("lekko nad głowę") + " - strzała opada.",
-                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nZ daleka celuj " + K("lekko nad głowę") + " - strzała opada.",
+                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nPrzy naciąganiu " + K("linia") + " pokazuje, gdzie poleci strzała.",
+                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nPrzy naciąganiu " + K("linia") + " pokazuje, gdzie poleci strzała.",
                     dead + " / " + dummies.Count);
                 yield return new WaitForSeconds(0.15f);
             }

@@ -79,6 +79,55 @@ namespace WizardTower
             v *= Mathf.Max(0f, 1f - lateDrag * k * dt);
         }
 
+        /// <summary>Lot jest liczony krokami nie dluzszymi niz ten, wiec tor nie zalezy od liczby klatek
+        /// i podglad toru (<see cref="Predict"/>) zgadza sie z prawdziwym strzalem.</summary>
+        const float SimStep = 1f / 240f;
+
+        /// <summary>Przesuniecie grotu w czasie dt (t = wiek strzaly na poczatku kroku).</summary>
+        Vector3 Advance(ref Vector3 v, float t, float dt, float gMul)
+        {
+            int n = Mathf.Max(1, Mathf.CeilToInt(dt / SimStep));
+            float h = dt / n;
+            Vector3 move = Vector3.zero;
+            for (int i = 0; i < n; i++)
+            {
+                Fly(ref v, t + i * h, h, gMul);
+                move += v * h;
+            }
+            return move;
+        }
+
+        const float PredictStep = 1f / 30f;
+        static readonly RaycastHit[] PredictHits = new RaycastHit[32];
+
+        /// <summary>
+        /// Tor lotu strzaly wypuszczonej z punktu 'from' z predkoscia 'v': wpisuje kolejne polozenia grotu do 'path'
+        /// i zwraca ich liczbe. Konczy sie tam, gdzie strzala w cos trafi. Wolane na prefabie (podglad przy naciaganiu).
+        /// </summary>
+        public int Predict(Vector3 from, Vector3 v, Vector3[] path)
+        {
+            float gMul = Heroes.Current.gravity;
+            Vector3 p = from;
+            path[0] = p;
+            int count = 1;
+            for (float t = 0f; t < life && count < path.Length; t += PredictStep)
+            {
+                Vector3 step = Advance(ref v, t, PredictStep, gMul);
+                float dist = step.magnitude;
+                if (dist < 1e-5f) break;
+                Vector3 dir = step / dist;
+                int n = Physics.SphereCastNonAlloc(p, radius, dir, PredictHits, dist, ~0, QueryTriggerInteraction.Ignore);
+                float best = float.MaxValue;
+                for (int i = 0; i < n; i++)
+                    if (PredictHits[i].distance < best && !Ignore(PredictHits[i].collider)) best = PredictHits[i].distance;
+                bool hit = best < float.MaxValue;
+                p += hit ? dir * best : step;
+                path[count++] = p;
+                if (hit) break;
+            }
+            return count;
+        }
+
         /// <summary>Wystrzal. velocity = predkosc grotu, power 0..1 = sila naciagniecia.</summary>
         public void Launch(Vector3 velocity, float power01, float damageMul = 1f)
         {
@@ -137,9 +186,7 @@ namespace WizardTower
                 return;
             }
 
-            Fly(ref vel, age - dt, dt, gravMul);
-
-            Vector3 step = vel * dt;
+            Vector3 step = Advance(ref vel, age - dt, dt, gravMul);
             float dist = step.magnitude;
             if (dist < 1e-5f) return;
             Vector3 dir = step / dist;

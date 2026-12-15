@@ -114,6 +114,9 @@ public class VrControlsTest
             yield return null;
             Assert.AreEqual(0, shots, "Ledwo naciagniety luk nie powinien strzelac");
             Assert.IsFalse(bow.IsDrawing);
+            var line = bow.GetComponentInChildren<ArrowTrajectory>();
+            Assert.IsNotNull(line, "Luk VR nie ma toru lotu strzaly");
+            Assert.IsFalse(line.Visible, "Tor lotu widoczny bez naciagania luku");
 
             // 4. pelny naciag i strzal
             AimAt(g.AimPoint);
@@ -132,9 +135,12 @@ public class VrControlsTest
                 yield return null;
             }
             Assert.Greater(bow.Draw, 0.85f, "Odciagniecie reki o 50 cm powinno naciagnac luk prawie do konca");
+            Assert.IsTrue(line.Visible, "Przy naciaganiu nie widac toru lotu strzaly");
             bow.testInput = 0f;
             yield return null;
             Assert.AreEqual(1, shots, "Puszczenie cieciwy nie wystrzelilo strzaly");
+            yield return null;
+            Assert.IsFalse(line.Visible, "Tor lotu zostal po strzale");
             t = 0f;
             while (g && !g.IsDead && t < 4f) { t += Time.deltaTime; yield return null; }
             Assert.IsTrue(!g || g.IsDead, "Strzala z luku VR nie trafila goblina. Trafila: " + Arrow.LastHit);

@@ -125,7 +125,7 @@ namespace WizardTower
             bow.demoDraw = 0.9f;
             yield return new WaitForSeconds(0.8f);
             yield return Shot("gra");
-            // strzal w glowe: glowa odlatuje, celownik na czerwono
+            // strzal w glowe: glowa odlatuje, czerwony X w miejscu trafienia
             var hs = gobs[4];
             if (hs && !hs.IsDead)
             {
@@ -243,7 +243,7 @@ namespace WizardTower
             for (int k = 0; k < pth.Length; k++)
             {
                 var g = gm.spawner.SpawnOnPath(k == 2 ? EnemyKind.Brute : EnemyKind.Goblin, pth[k], GoblinPaths.AlongAtRadius(pth[k], rad[k]), k == 4 ? 1.2f : 0f, 1f, 1f);
-                if (k == 1) aim = g;
+                if (k == 4) aim = g;   // dalszy goblin: tor lotu idzie nad murkiem
             }
             Pose(6f, 0f);
             yield return null;

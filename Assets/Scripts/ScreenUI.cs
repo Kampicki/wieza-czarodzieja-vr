@@ -39,12 +39,10 @@ namespace WizardTower
         Text waveVal, goblinVal, scoreVal, hpVal, manaVal, toastText, comboText, comboSub, headText;
         RectTransform hpFill, hpGhost, manaFill, manaGhost, scoreRt, comboRt;
 
-        Image hpFillImg, chargeRing, hitMarkerGroupImg;
-        RectTransform hitMarker;
-        Image crossDot;
-        readonly List<Image> crossTicks = new List<Image>();
+        Image hpFillImg, hitMarkerGroupImg;
+        RectTransform hitRoot, hitMarker;
+        Vector3 hitAt;
         readonly List<Image> hitImgs = new List<Image>();
-        float redT;
         bool killMark;
         float hpGhostV = 1f, manaGhostV = 1f, scorePop, hitT, headT, comboT, toastT, hintT, coinGainT;
         int lastScore, coinGainSum;
@@ -300,27 +298,10 @@ namespace WizardTower
             center.Stretch();
             centerGroup = center.Group();
 
-            // --- celownik
-            var cross = UiKit.Rect("Crosshair", center);
-            cross.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 80f));
-            chargeRing = UiKit.Img(cross, "Charge", UiKit.Ring, new Color(1f, 0.6f, 0.2f, 0f));
-            chargeRing.rectTransform.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(58f, 58f));
-            chargeRing.type = Image.Type.Filled;
-            chargeRing.fillMethod = Image.FillMethod.Radial360;
-            chargeRing.fillOrigin = (int)Image.Origin360.Top;
-            chargeRing.fillClockwise = true;
-            var dot = crossDot = UiKit.Img(cross, "Dot", UiKit.Circle, new Color(1f, 1f, 1f, 0.9f));
-            dot.rectTransform.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(6f, 6f));
-            dot.Shadowed(1f, 0.6f);
-            for (int i = 0; i < 4; i++)
-            {
-                var tick = UiKit.Img(cross, "Tick", null, new Color(1f, 1f, 1f, 0.75f));
-                var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
-                tick.rectTransform.Place(new Vector2(0.5f, 0.5f), (Vector2)(d * 14f), i % 2 == 0 ? new Vector2(2f, 9f) : new Vector2(9f, 2f));
-                tick.Shadowed(1f, 0.5f);
-                crossTicks.Add(tick);
-            }
-            hitMarker = UiKit.Rect("HitMarker", cross);
+            // --- trafienie: X w miejscu, w ktore wbila sie strzala (celownika nie ma - celuje sie torem lotu, ArrowTrajectory)
+            hitRoot = UiKit.Rect("Hit", center);
+            hitRoot.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(80f, 80f));
+            hitMarker = UiKit.Rect("HitMarker", hitRoot);
             hitMarker.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40f, 40f));
             hitMarker.localRotation = Quaternion.Euler(0f, 0f, 45f);
             for (int i = 0; i < 4; i++)
@@ -332,11 +313,11 @@ namespace WizardTower
                 hm.rectTransform.Place(new Vector2(0.5f, 0.5f), (Vector2)(d * 16f), i % 2 == 0 ? new Vector2(3f, 12f) : new Vector2(12f, 3f));
             }
             hitMarker.Group().alpha = 0f;
-            headText = UiKit.Txt(cross, "Head", "W GŁOWĘ", 21, new Color(1f, 0.55f, 0.45f), TextAnchor.MiddleCenter).Display().Shadowed(1.5f, 0.7f);
+            headText = UiKit.Txt(hitRoot, "Head", "W GŁOWĘ", 21, new Color(1f, 0.55f, 0.45f), TextAnchor.MiddleCenter).Display().Shadowed(1.5f, 0.7f);
             headText.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 46f), new Vector2(300f, 30f));
             headText.rectTransform.Group().alpha = 0f;
 
-            // combo pod celownikiem
+            // combo pod srodkiem ekranu
             comboRt = UiKit.Rect("Combo", center);
             comboRt.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -110f), new Vector2(600f, 100f));
             comboText = UiKit.Txt(comboRt, "C", "", 40, Color.white, TextAnchor.MiddleCenter).Display()
@@ -571,8 +552,8 @@ namespace WizardTower
             }
             Column(-570f, "KOMPUTER", new[]
             {
-                ("MYSZ", "celowanie - z daleka lekko nad głowę"),
-                ("LPM", "przytrzymaj = naciągnij łuk"),
+                ("MYSZ", "celowanie"),
+                ("LPM", "naciągnij łuk - linia to tor lotu"),
                 ("PUŚĆ", "strzał - mocniej naciągnięty leci dalej"),
                 ("WASD", "chodzenie po szczycie wieży"),
                 ("1-4", "sklep po fali: kup ulepszenie"),
@@ -583,6 +564,7 @@ namespace WizardTower
             {
                 ("ŁUK", "lewa ręka trzyma łuk"),
                 ("SPUST", "prawą złap cięciwę, naciągnij, puść"),
+                ("LINIA", "pokazuje tor lotu strzały"),
                 ("GAŁKA", "obrót"),
                 ("KULA", "dotknij lub zestrzel kulę = start"),
                 ("POSTAĆ", "karty po lewej od kuli"),
@@ -1241,13 +1223,13 @@ namespace WizardTower
             toastT = 2.2f;
         }
 
-        /// <summary>Trafienie: celownik na chwile czerwienieje, X przy trafieniu (wiekszy przy zabiciu).</summary>
-        public void HitMarker(bool kill, bool head = false)
+        /// <summary>Trafienie: X w trafionym miejscu (wiekszy i czerwony przy zabiciu).</summary>
+        public void HitMarker(Vector3 at, bool kill, bool head = false)
         {
             if (!built) return;
+            hitAt = at;
             if (kill || hitT <= 0.01f) killMark = kill;
             hitT = 1f;
-            redT = 1f;
             if (head) headT = 1f;
         }
 
@@ -1404,28 +1386,15 @@ namespace WizardTower
             float low = gm.State == GameState.Playing && hp < 0.3f ? (0.3f - hp) / 0.3f : 0f;
             lowHpVig.color = new Color(0.6f, 0f, 0f, low * (0.35f + 0.25f * Mathf.Sin(Time.unscaledTime * 5f)) * hudGroup.alpha);
 
-            // celownik
-            var bow = player ? player.bow : null;
-            float charge = bow ? bow.Draw : 0f;
-            chargeRing.fillAmount = charge;
-            var cc = Color.Lerp(new Color(1f, 0.6f, 0.2f), new Color(1f, 0.95f, 0.5f), charge >= 0.999f ? 1f : 0f);
-            cc.a = Mathf.MoveTowards(chargeRing.color.a, bow && bow.IsDrawing ? 0.95f : 0f, udt * 8f);
-            chargeRing.color = cc;
+            // trafienie
             hitT = Mathf.MoveTowards(hitT, 0f, udt * (killMark ? 2.6f : 4.5f));
-            redT = Mathf.MoveTowards(redT, 0f, udt * 3.2f);
             var red = new Color(1f, 0.16f, 0.1f);
-            crossDot.color = Color.Lerp(new Color(1f, 1f, 1f, 0.9f), red, redT);
-            for (int i = 0; i < crossTicks.Count; i++)
-            {
-                crossTicks[i].color = Color.Lerp(new Color(1f, 1f, 1f, 0.75f), red, redT);
-                var d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.up;
-                crossTicks[i].rectTransform.anchoredPosition = (Vector2)(d * (14f + 7f * redT));
-            }
             var hc = killMark ? red : Color.Lerp(Color.white, red, 0.5f);
             foreach (var im in hitImgs) im.color = hc;
             hitMarker.Group().alpha = hitT;
             hitMarker.localScale = Vector3.one * (killMark ? 1.3f : 1f) * (1f + 0.4f * (1f - hitT));
             headT = Mathf.MoveTowards(headT, 0f, udt * 1.6f);
+            if (hitT > 0f || headT > 0f) PlaceHit();
             headText.rectTransform.Group().alpha = Mathf.Clamp01(headT * 2f);
             headText.rectTransform.localScale = Vector3.one * (1f + 0.5f * Mathf.Max(0f, headT - 0.8f) * 5f);
 
@@ -1468,6 +1437,18 @@ namespace WizardTower
                 tutBtn.gameObject.SetActive(can);
                 howBackRt.anchoredPosition = new Vector2(can ? -145f : 0f, 36f);
             }
+        }
+
+        /// <summary>Przesuwa znacznik trafienia nad trafione miejsce w swiecie (za plecami kamery = poza ekran).</summary>
+        void PlaceHit()
+        {
+            var cam = player && player.cam ? player.cam : Camera.main;
+            if (!cam) return;
+            var sp = cam.WorldToScreenPoint(hitAt);
+            bool inParent = RectTransformUtility.ScreenPointToLocalPointInRectangle((RectTransform)hitRoot.parent, sp, null, out var lp);
+            bool front = sp.z > 0.1f && inParent;
+            hitRoot.localScale = front ? Vector3.one : Vector3.zero;
+            if (front) hitRoot.anchoredPosition = lp;
         }
 
         void UpdateMarkers(GameManager gm)

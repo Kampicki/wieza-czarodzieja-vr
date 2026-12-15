@@ -50,8 +50,8 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 | Akcja | Klawisz |
 |---|---|
 | Rozglądanie się / celowanie | **Mysz** |
-| Naciągnij łuk | **LPM** przytrzymaj (pierścień wokół celownika pokazuje naciąg) |
-| Strzał | **puść LPM** - strzała wylatuje w stronę celownika i opada łukiem |
+| Naciągnij łuk | **LPM** przytrzymaj - linia pokazuje tor lotu strzały (celownika nie ma) |
+| Strzał | **puść LPM** - strzała leci po pokazanym torze |
 | Chodzenie po szczycie wieży | **WASD** |
 | Wybór postaci | **GRAJ** → klik w kartę albo **1 / 2 / 3**, **ENTER** = start |
 | Sklep po fali | klik w kartę albo **1 / 2 / 3** (wybór za poziom albo zakup), **4** = naprawa wieży, **R** = losuj ponownie, **SPACJA** = następna fala |
@@ -69,7 +69,7 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 - Za każdego goblina rośnie **pasek doświadczenia** u góry ekranu (więcej XP za trudniejszych wrogów i bossów). **Nowy poziom = 1 darmowe ulepszenie** do wybrania po fali (1 z 3 kart); każdy kolejny poziom wymaga więcej XP, więc ulepszeń przybywa powoli (ok. 4 do fali 8, ok. 16 do końca gry).
 - Karty mają **rzadkość**: zwykłe, rzadkie i **epickie** (Salwa, Łańcuch Piorunów, Wybuchowe Groty, Katapulta, Ognisty Duch). Epickie trafiają się rzadko, z wyższym poziomem trochę częściej.
 - Za gobliny wpadają też **monety** (premia za combo, przetrwaną falę i bossa). Po każdej fali otwiera się **sklep**: wybór za nowy poziom, **dokupienie karty** za monety (200, każda następna 2× droższa), **naprawa wieży** (+30 HP, drożeje z falami), **losowanie** nowej oferty i przycisk *Następna fala*. Ulepszenia: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
-- Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). **Nie ma pomocy w celowaniu**: strzała opada, więc z daleka (jaskinie są ok. 60 m od wieży) celuj lekko nad głowę, a do idących - z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
+- Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). Zamiast celownika przy naciąganiu widać **tor lotu** (PC i VR): linia kończy się tam, gdzie wbije się strzała, i uwzględnia naciąg, postać oraz ulepszenia. Do idących goblinów i tak trzeba mierzyć z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
 
 ### Postacie
 
@@ -145,7 +145,7 @@ Wszystko jest generowane skryptami, więc łatwo to zmieniać:
 | Scena, materiały, efekty, nowi wrogowie (przemalowane modele + tarcza, drabina, kostur, korona), URP (SSAO, bloom, cienie), OpenXR, rig VR | `Assets/Editor/WizardTowerBuilder.cs` (menu **Wieża → Zbuduj wszystko**) |
 | Interfejs PC (menu, HUD, wybór postaci, sklep, samouczek, pauza, ustawienia) | `Assets/Scripts/ScreenUI.cs` + `UiKit.cs`: budowany w kodzie, grafiki UI generowane proceduralnie |
 | Logika gry | `Assets/Scripts/` |
-| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, zakup w sklepie, pauza), `Assets/Tests/WavesAndEnemiesTest.cs` (30 fal i bossowie, kręta ścieżka, wynurzanie jaskini, tarcza, leczenie, pancerz trolla, tarcza króla, wspinacz) - *Window → General → Test Runner* |
+| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, zakup w sklepie, pauza), `Assets/Tests/TrajectoryTest.cs` (strzała trafia tam, gdzie kończy się tor lotu), `Assets/Tests/WavesAndEnemiesTest.cs` (30 fal i bossowie, kręta ścieżka, wynurzanie jaskini, tarcza, leczenie, pancerz trolla, tarcza króla, wspinacz) - *Window → General → Test Runner* |
 
 ### Przebudowanie modeli z Blendera
 
@@ -158,7 +158,8 @@ Potem w Unity: **Wieża → Zbuduj wszystko**.
 ### Skrypty gry
 
 - `Platform`: wykrywa gogle, włącza tryb VR albo PC
-- `Bow` / `Arrow`: łuk (VR: chwyt cięciwy drugą ręką, naciąg, łuk ustawia się w linii strzały; PC: strzał w stronę celownika), lot strzały, trafienia w głowę, wbijanie się, efekty ulepszeń
+- `Bow` / `Arrow`: łuk (VR: chwyt cięciwy drugą ręką, naciąg, łuk ustawia się w linii strzały; PC: strzał w środek ekranu), lot strzały, trafienia w głowę, wbijanie się, efekty ulepszeń
+- `ArrowTrajectory`: tor lotu strzały widoczny przy naciąganiu (VR i PC), liczony tym samym modelem lotu co strzała (`Arrow.Predict`)
 - `VrControls`: przyciski gogli (pauza, pominięcie samouczka), automatyczna wysokość dla grających na siedząco
 - `PcPlayer`: sterowanie myszą i klawiaturą, kamera menu, przelot na wieżę, łuk w kadrze
 - `ScreenUI` / `UiKit` / `UIHover` / `UIGradient`: menu, HUD, samouczek, strzałki do wrogów, pauza, ustawienia

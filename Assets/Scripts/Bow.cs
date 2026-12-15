@@ -19,7 +19,8 @@ namespace WizardTower
     /// Luk.
     /// VR: luk trzymasz w jednej rece, druga reka lapiesz cieciwe spustem (blisko luku), naciagasz i puszczasz.
     ///     Kierunek strzalu = od reki przez majdan, sila = jak mocno naciagniesz.
-    /// PC: przytrzymaj LPM = naciaganie, pusc = strzal w celownik.
+    /// PC: przytrzymaj LPM = naciaganie, pusc = strzal w srodek ekranu.
+    /// Celownika nie ma: przy naciaganiu widac tor lotu strzaly (<see cref="ArrowTrajectory"/>), w VR i na PC.
     /// Cieciwa to LineRenderer miedzy koncami ramion (NockTop / NockBottom z modelu).
     /// </summary>
     public class Bow : MonoBehaviour
@@ -37,7 +38,7 @@ namespace WizardTower
         public InputActionProperty altDrawAction;
         [Tooltip("VR: punkt chwytu reki, ktora naciaga cieciwe")]
         public Transform drawHand;
-        [Tooltip("PC: celowanie z kamery (celownik na srodku ekranu)")]
+        [Tooltip("PC: celowanie z kamery (w srodek ekranu)")]
         public Camera aimCamera;
         public float maxDraw = 0.45f;
         public float grabRadius = 0.24f;
@@ -75,6 +76,7 @@ namespace WizardTower
             audioSrc.minDistance = 1f;
             Calibrate();
             baseLocalRot = transform.localRotation;
+            ArrowTrajectory.Create(this);
         }
 
         /// <summary>
@@ -223,21 +225,31 @@ namespace WizardTower
                 }
                 return;
             }
+            if (!pressed)
+            {
+                ReleasePc();   // naciag z poprzedniej klatki = dokladnie ten tor, ktory gracz widzial
+                return;
+            }
             holdT += Time.deltaTime;
             draw01 = Mathf.Clamp01(holdT / (pcDrawTime * DrawTimeMul));
-            if (!pressed) ReleasePc();
+        }
+
+        float PcPower => Mathf.Lerp(0.18f, 1f, draw01);
+
+        void PcShot(out Vector3 from, out Vector3 v)
+        {
+            var ct = aimCamera.transform;
+            from = rest.position + ct.forward * 0.05f;
+            float speed = Mathf.Lerp(25f, 60f, PcPower) * SpeedMul;
+            // strzala wylatuje prosto w strone srodka ekranu i opada (grawitacja) - gdzie spadnie, pokazuje tor lotu;
+            // do idacych goblinow trzeba mierzyc z wyprzedzeniem
+            v = (CameraAimPoint(ct) - from).normalized * speed;
         }
 
         void ReleasePc()
         {
-            float power = Mathf.Lerp(0.18f, 1f, draw01);
-            var ct = aimCamera.transform;
-            Vector3 point = CameraAimPoint(ct);
-            Vector3 from = rest.position + ct.forward * 0.05f;
-            float speed = Mathf.Lerp(25f, 60f, power) * SpeedMul;
-            // bez pomocy w celowaniu: strzala wylatuje prosto w strone celownika i opada (grawitacja),
-            // wiec z daleka trzeba mierzyc lekko nad glowe, a do idacych goblinow z wyprzedzeniem
-            Fire(from, (point - from).normalized * speed, power);
+            PcShot(out var from, out var v);
+            Fire(from, v, PcPower);
         }
 
         // ------------------------------------------------------------------ VR
@@ -284,21 +296,41 @@ namespace WizardTower
             else if (draw01 < lastTick - 0.1f) lastTick = draw01;
         }
 
+        /// <summary>VR: slabiej naciagniety luk nie strzela (puszczenie cieciwy = anulowanie).</summary>
+        const float MinVrDraw = 0.12f;
+
+        void VrShot(out Vector3 from, out Vector3 v)
+        {
+            Vector3 dir = (RestWorld - stringPoint).normalized;
+            from = RestWorld + dir * 0.02f;
+            v = dir * VrArrowSpeed;
+        }
+
         void ReleaseVr()
         {
-            if (draw01 < 0.12f)
+            if (draw01 < MinVrDraw)
             {
                 Cancel();
                 return;
             }
-            Vector3 dir = (RestWorld - stringPoint).normalized;
-            Vector3 from = RestWorld + dir * 0.02f;
-            Fire(from, dir * VrArrowSpeed, draw01);
+            VrShot(out var from, out var v);
+            Fire(from, v, draw01);
             if (handHaptics) handHaptics.SendHapticImpulse(0.6f + 0.4f * draw01, 0.08f);
             if (bowHaptics) bowHaptics.SendHapticImpulse(0.4f + 0.4f * draw01, 0.12f);
         }
 
         // ------------------------------------------------------------------ wspolne
+
+        /// <summary>Strzal, ktory padlby, gdyby puscic cieciwe teraz: skad wylatuje grot i z jaka predkoscia.
+        /// false = luk nienaciagniety albo naciagniety za slabo. Te same liczby, z ktorych korzysta prawdziwy strzal.</summary>
+        public bool TryGetShot(out Vector3 from, out Vector3 velocity)
+        {
+            from = velocity = Vector3.zero;
+            if (!drawing || (!PcMode && draw01 < MinVrDraw)) return false;
+            if (PcMode) PcShot(out from, out velocity);
+            else VrShot(out from, out velocity);
+            return true;
+        }
 
         /// <summary>Predkosc strzaly w VR przy obecnym naciagu (strzala leci tam, gdzie wskazuje luk).</summary>
         public float VrArrowSpeed => Mathf.Lerp(16f, 60f, draw01) * SpeedMul;
