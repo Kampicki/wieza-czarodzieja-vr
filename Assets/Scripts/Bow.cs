@@ -338,13 +338,14 @@ namespace WizardTower
             arrow.transform.position = tipFrom - dir * arrow.length;
             arrow.Launch(v, power, 1f);
 
-            // salwa (ulepszenie) i furia: dodatkowe strzaly wachlarzem
+            // salwa (ulepszenie): dodatkowe strzaly ciasnym wachlarzem (1.2 st. - z 25 m ok. pol metra obok glownej),
+            // zeby trafialy ten sam cel albo gobliny idace obok, a nie lecialy w pustke
             int extra = Up != null ? Up.Shots - 1 : 0;
             Vector3 axis = PcMode ? aimCamera.transform.up : UpDir;
             for (int i = 1; i <= extra; i++)
             {
                 int side = i % 2 == 1 ? 1 : -1;
-                float ang = side * 5f * ((i + 1) / 2);
+                float ang = side * 1.2f * ((i + 1) / 2);
                 Vector3 vv = Quaternion.AngleAxis(ang, axis) * v;
                 var a2 = Instantiate(arrowPrefab, tipFrom - vv.normalized * arrow.length, Quaternion.LookRotation(vv));
                 a2.Launch(vv, power * 0.85f, 0.65f);

@@ -35,8 +35,8 @@ namespace WizardTower
     {
         public static readonly UpgradeDef[] All =
         {
-            new UpgradeDef { type = UpgradeType.Damage, name = "Ostre Groty", max = 5, color = new Color(1f, 0.45f, 0.15f),
-                desc = l => "Strzały zadają <b>+35%</b> obrażeń.\nRazem: +" + l * 35 + "%" },
+            new UpgradeDef { type = UpgradeType.Damage, name = "Ostre Groty", max = 8, color = new Color(1f, 0.45f, 0.15f),
+                desc = l => "Strzały zadają <b>+30%</b> obrażeń.\nRazem: +" + l * 30 + "%" },
             new UpgradeDef { type = UpgradeType.Radius, name = "Wybuchowe Groty", max = 3, color = new Color(1f, 0.7f, 0.2f),
                 desc = l => "Strzały <b>wybuchają</b> przy trafieniu.\nPromień: " + BlastFor(l).ToString("0.0") + " m" },
             new UpgradeDef { type = UpgradeType.ChargeSpeed, name = "Szybki Naciąg", max = 3, color = new Color(1f, 0.9f, 0.35f),
@@ -45,10 +45,10 @@ namespace WizardTower
                 desc = l => "Strzała <b>przebija</b> " + l + (l == 1 ? " goblina" : " gobliny") + "\ni leci dalej." },
             new UpgradeDef { type = UpgradeType.Headshot, name = "Sokole Oko", max = 3, color = new Color(0.95f, 0.3f, 0.3f),
                 desc = l => "Trafienie <b>w głowę</b> zadaje\nx" + HeadFor(l).ToString("0.##") + " obrażeń (zwykle x2)." },
-            new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 4, color = new Color(0.75f, 0.72f, 0.65f), cost = 35,
+            new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 6, color = new Color(0.75f, 0.72f, 0.65f), cost = 35,
                 desc = l => "<b>Wzmacnia mury</b> wieży\ni naprawia uszkodzenia." },
             new UpgradeDef { type = UpgradeType.Multishot, name = "Salwa", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f, cost = 60,
-                desc = l => "Wypuszczasz <b>" + (1 + 2 * l) + (l == 1 ? " strzały" : " strzał") + "</b> naraz\n(boczne słabsze)." },
+                desc = l => "Wypuszczasz <b>" + (1 + 2 * l) + (l == 1 ? " strzały" : " strzał") + "</b> naraz\nciasnym wachlarzem (boczne słabsze)." },
             new UpgradeDef { type = UpgradeType.Chain, name = "Łańcuch Piorunów", max = 3, color = new Color(0.55f, 0.85f, 1f), weight = 1.3f, cost = 50,
                 desc = l => "Trafienie przeskakuje piorunem\nna <b>" + (l + 1) + "</b> kolejne gobliny." },
             new UpgradeDef { type = UpgradeType.Burn, name = "Ogniste Strzały", max = 3, color = new Color(1f, 0.25f, 0.1f), weight = 1.2f,
@@ -57,7 +57,7 @@ namespace WizardTower
                 desc = l => "Trafienie <b>spowalnia</b> gobliny\no " + Mathf.RoundToInt(FrostFor(l) * 100f) + "% na 3 s." },
             new UpgradeDef { type = UpgradeType.Meteor, name = "Katapulta", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f, cost = 50,
                 desc = l => "Co <b>" + MeteorFor(l) + " s</b> płonący głaz\nspada na gobliny." },
-            new UpgradeDef { type = UpgradeType.Crit, name = "Szczęśliwy Strzał", max = 3, color = new Color(1f, 0.85f, 0.3f),
+            new UpgradeDef { type = UpgradeType.Crit, name = "Szczęśliwy Strzał", max = 4, color = new Color(1f, 0.85f, 0.3f),
                 desc = l => "<b>" + l * 12 + "%</b> szans na trafienie\nkrytyczne (x2,5 obrażeń)." },
             new UpgradeDef { type = UpgradeType.Leech, name = "Wampiryzm", max = 3, color = new Color(0.9f, 0.15f, 0.3f), cost = 35,
                 desc = l => "Każdy pokonany goblin\n<b>naprawia</b> trochę wieżę." },
@@ -71,8 +71,9 @@ namespace WizardTower
             return null;
         }
 
-        /// <summary>Cena w sklepie: pierwszy poziom = cost, kazdy kolejny +30 monet.</summary>
-        public static int Price(UpgradeDef d, int haveLevel) => d.cost + 30 * haveLevel;
+        /// <summary>Cena w sklepie: pierwszy poziom = cost, kazdy kolejny o ~55% drozej (zaokraglone do 5).
+        /// Wszystkiego nie da sie kupic - trzeba wybierac, a monety przydaja sie do ostatniej fali.</summary>
+        public static int Price(UpgradeDef d, int haveLevel) => Mathf.RoundToInt(d.cost * Mathf.Pow(1.55f, haveLevel) / 5f) * 5;
 
         readonly int[] levels = new int[System.Enum.GetValues(typeof(UpgradeType)).Length];
 
@@ -126,7 +127,7 @@ namespace WizardTower
         }
 
         // ---------------------------------------------------------------- statystyki
-        public float DamageMul => 1f + 0.35f * Level(UpgradeType.Damage);
+        public float DamageMul => 1f + 0.3f * Level(UpgradeType.Damage);
         public float RadiusMul => 1f + 0.2f * Level(UpgradeType.Radius);
         public float ChargeTimeMul => Mathf.Pow(0.75f, Level(UpgradeType.ChargeSpeed));
         public int Pierce => Level(UpgradeType.Pierce);

@@ -156,6 +156,25 @@ MonoBehaviour:
   bombDamage: 12
   bombRadius: 3.6
   fuseLight: {fileID: 0}
+  kind: 1
+  displayName: 
+  bodyArmor: 1
+  weave: 0
+  isClimber: 0
+  ladder: {fileID: 0}
+  climbTime: 6
+  healRadius: 0
+  healAmount: 0
+  healInterval: 0
+  magicFx: {fileID: 0}
+  summonInterval: 0
+  summonCount: 0
+  summonKind: 4
+  teleportInterval: 0
+  enrageAt: 0
+  kingPhases: 0
+  bubble: {fileID: 0}
   poofPrefab: {fileID: 8801129347925781904, guid: 85f2e8a42fac21b40ac76479b3d3bbb5, type: 3}
   rockMesh: {fileID: -7447347080413119828, guid: 509defcb418dfd544a2a3e212eaac3f5, type: 3}
   rockMaterial: {fileID: 2100000, guid: 920d27b725cccbe4e9abea0e95e70a31, type: 2}
+  rockSize: 0

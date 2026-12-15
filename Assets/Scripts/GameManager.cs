@@ -30,7 +30,8 @@ namespace WizardTower
         [Header("Balans")]
         public float maxTowerHp = 100f;
 
-        public const int RepairPrice = 30;
+        /// <summary>Naprawa drozeje z kazda fala - monety maja sens do konca gry.</summary>
+        public int RepairPrice => 25 + 3 * Wave;
         public const float RepairHp = 30f;
         const int FirstRerollPrice = 10;
 
@@ -110,6 +111,8 @@ namespace WizardTower
             InShop = false;
             Boss = null;
             ResetRun();
+            Won = false;
+            if (Caves.I) Caves.I.ResetAll();
             TowerHp = MaxHp;
             NewHeroes.Clear();
             NewRecord = false;
@@ -147,22 +150,27 @@ namespace WizardTower
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
             ResetRun();
+            if (Caves.I) Caves.I.ResetAll();
             TowerHp = MaxHp;
             spawner.Begin();
         }
 
-        public void OnWaveStarted(int wave)
+        public void OnWaveStarted(int wave, WavePlan plan, string from)
         {
             Wave = wave;
             Sfx.Play(Sfx.Id.WaveStart, Pos() + Vector3.forward * 30f, 0.8f, 1f, 0.3f);
             Sfx.Play(Sfx.Id.WarCry, (towerCenter ? towerCenter.position : Vector3.zero) + Vector3.forward * 40f, 0.9f, 1f, 0.8f);
-            Msg("Fala " + wave, "Nadchodzą " + spawner.DescribePaths(spawner.ActivePaths), 3f);
+            string big = "Fala " + wave + (wave == WaveDefs.Total ? " - ostatnia!" : "");
+            string sub = plan == null ? "Nadchodzą " + from
+                : plan.hasBoss ? "Boss: " + plan.title + "  ·  nadchodzi " + from
+                : plan.title != "" ? plan.title + "  ·  nadchodzą " + from : "Nadchodzą " + from;
+            Msg(big, sub, 3f);
         }
 
         public void OnWaveCleared(int wave)
         {
             WavesCleared = wave;
-            int bonus = 10 + 5 * wave;
+            int bonus = 8 + 2 * wave;
             AddCoins(bonus);
             Sfx.Play(Sfx.Id.WaveClear, Pos(), 0.8f, 1f, 0f);
             if (wave > bestAtStart) NewRecord = true;
@@ -284,20 +292,43 @@ namespace WizardTower
 
         // ---------------------------------------------------------------- boss
 
+        public const int BossBonus = 40;
+
         public void OnBossSpawned(Goblin g)
         {
             Boss = g;
             Music.Play(Music.Track.Boss);
             Sfx.Play(Sfx.Id.WarCry, g.transform.position, 1f, 0.6f, 0.5f);
+            Msg(g.displayName, WaveDefs.Tip(g.kind), 4f);
         }
 
         public void OnBossKilled(Goblin g)
         {
             if (Boss != g) return;
             Boss = null;
-            AddCoins(50);
+            AddCoins(BossBonus);
             Music.Play(Music.Track.Battle);
-            Msg("Wódz pokonany!", "+50 monet", 2.5f);
+            bool cave = g.kind != EnemyKind.BossKing && Caves.I && Caves.I.CanOpenMore;
+            Msg(g.displayName + " pokonany!", "+" + BossBonus + " monet" + (cave ? "   ·   ziemia zaczyna drżeć..." : ""), 3f);
+        }
+
+        /// <summary>Gra wygrana: przetrwane wszystkie fale.</summary>
+        public bool Won { get; private set; }
+
+        public void Victory()
+        {
+            if (State != GameState.Playing) return;
+            Won = true;
+            State = GameState.GameOver;
+            InShop = false;
+            CloseShopUi();
+            spawner.Stop();
+            Music.Play(Music.Track.None);
+            Sfx.Play(Sfx.Id.WaveClear, Pos(), 1f, 0.8f, 0f);
+            Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.9f, 1.2f, 0f);
+            if (hud) hud.ShowGameOver(NewRecord);
+            if (screen) screen.ShowGameOver(NewRecord);
+            if (Platform.IsVR) StartCoroutine(ShowOrbLater());
         }
 
         // ---------------------------------------------------------------- monety za gobliny i obrazenia
@@ -306,7 +337,7 @@ namespace WizardTower
         public void AddKill(int points, Vector3 at)
         {
             Kills++;
-            int coins = Mathf.Max(1, Mathf.RoundToInt(points * 0.5f * Heroes.Current.coinMul));
+            int coins = Mathf.Max(1, Mathf.RoundToInt(points * 0.2f * Heroes.Current.coinMul));
             AddCoins(coins);
             if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
             if (screen) screen.HitMarker(true);
@@ -316,7 +347,7 @@ namespace WizardTower
 
         public void AddCombo(int kills, Vector3 at)
         {
-            int bonus = kills * kills * 2;
+            int bonus = kills * kills;
             AddCoins(bonus);
             if (screen) screen.Combo(kills, bonus);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!  +" + bonus, new Color(1f, 0.4f, 0.9f), 1.1f);
@@ -410,6 +441,8 @@ namespace WizardTower
             Boss = null;
             Up.Reset();
             State = GameState.Menu;
+            Won = false;
+            if (Caves.I) Caves.I.ResetAll();
             TowerHp = maxTowerHp;
             hpWarned = 1f;
             Music.Play(Music.Track.Menu);

@@ -22,13 +22,43 @@ namespace WizardTower
         public float bombRadius = 3.6f;
         public Light fuseLight;
 
+        [Header("Rodzaj")]
+        public EnemyKind kind = EnemyKind.Goblin;
+        [Tooltip("Imie bossa na pasku zycia")]
+        public string displayName = "";
+        [Tooltip("Mnoznik obrazen przy trafieniu poza glowe (kamienna skora trolla)")]
+        public float bodyArmor = 1f;
+        [Tooltip("Zwiadowca: bieg zygzakiem (amplituda w metrach)")]
+        public float weave;
+        [Tooltip("Wspinacz: drabina na plecach, wchodzi nia na wieze")]
+        public bool isClimber;
+        public Transform ladder;
+        public float climbTime = 6f;
+        [Header("Szaman: leczy gobliny wokol")]
+        public float healRadius;
+        public float healAmount;
+        public float healInterval;
+        public GameObject magicFx;
+        [Header("Boss: moce")]
+        public float summonInterval;
+        public int summonCount;
+        public EnemyKind summonKind = EnemyKind.Runner;
+        public float teleportInterval;
+        [Tooltip("Ponizej tego ulamka zycia wpada w szal (szybciej idzie i rzuca)")]
+        public float enrageAt;
+        [Tooltip("Krol: przy 2/3 i 1/3 zycia tarcza i posilki")]
+        public bool kingPhases;
+        public GameObject bubble;
+
         [Header("Efekty")]
         public GameObject poofPrefab;
         [Header("Rzut kamieniem")]
         public Mesh rockMesh;
         public Material rockMaterial;
+        [Tooltip("Rozmiar pocisku (0 = wedlug rodzaju goblina)")]
+        public float rockSize;
 
-        enum S { Walk, Attack, Cheer, Dead }
+        enum S { Walk, Attack, Cheer, Dead, Climb }
         S state = S.Walk;
 
         Transform body, head, armL, armR, legL, legR;
@@ -46,6 +76,19 @@ namespace WizardTower
         Renderer[] rends;
         MaterialPropertyBlock mpb;
         bool registered;
+
+        // marsz po kretej sciezce
+        Vector3[] path;
+        int wp;
+        bool pathSynced;
+        float lateral;
+        public int PathIndex { get; private set; } = -1;
+
+        // moce
+        float healT, summonT, teleportT, healFlash, invulnT, climbT;
+        bool enraged;
+        int phase2;
+        Vector3 climbFrom;
 
         public bool IsDead => state == S.Dead;
         public float HpFrac => Mathf.Clamp01(hp / maxHpScaled);
@@ -82,13 +125,24 @@ namespace WizardTower
             return null;
         }
 
-        public void Init(Vector3 towerCenter, float stopRadius, float speedMultiplier, float hpMul = 1f)
+        public bool Invulnerable => invulnT > 0f;
+
+        /// <param name="pathIndex">sciezka z <see cref="GoblinPaths"/> (-1 = prosto do wiezy)</param>
+        /// <param name="lateralOffset">przesuniecie w bok od srodka sciezki (gobliny ida obok siebie)</param>
+        public void Init(Vector3 towerCenter, float stopRadius, float speedMultiplier, float hpMul = 1f, int pathIndex = -1, float lateralOffset = 0f)
         {
             hp = maxHp * hpMul;
             maxHpScaled = hp;
             center = towerCenter;
             stopR = stopRadius;
             speedMul = speedMultiplier;
+            PathIndex = pathIndex;
+            path = pathIndex >= 0 ? GoblinPaths.Points(pathIndex) : null;
+            lateral = lateralOffset;
+            pathSynced = false;
+            healT = healInterval * Random.Range(0.4f, 0.8f);
+            summonT = summonInterval * 0.6f;
+            teleportT = teleportInterval;
             if (GameManager.I && !registered)
             {
                 GameManager.I.Goblins.Add(this);
@@ -115,10 +169,13 @@ namespace WizardTower
             if (burnT > 0f)
             {
                 burnT -= dt;
-                hp -= burnDps * dt;
+                if (invulnT <= 0f) hp -= burnDps * dt;
                 if (hp <= 0f) { Die(transform.position); return; }
                 if (burnT <= 0f) StopBurn();
             }
+
+            UpdatePowers(dt);
+            if (state == S.Dead || !this) return;
 
             Vector3 pos = transform.position;
             Vector3 to = center - pos; to.y = 0f;
@@ -131,13 +188,44 @@ namespace WizardTower
                     float sp = speed * speedMul * slowMul;
                     if (dist <= stopR)
                     {
+                        if (isClimber) { StartClimb(pos); break; }
                         state = S.Attack;
                         attackTimer = Random.Range(0.2f, 0.8f);
                         break;
                     }
-                    pos += to / dist * sp * dt;
+                    Vector3 mv = WalkTarget(pos) - pos;
+                    mv.y = 0f;
+                    float ml = mv.magnitude;
+                    if (ml > 1e-3f)
+                    {
+                        moveDir = mv / ml;
+                        pos += moveDir * Mathf.Min(ml, sp * dt);
+                    }
                     phase += dt * sp * (isBrute ? 2.4f : 3.4f);
                     AnimateWalk(1f);
+                    break;
+                }
+                case S.Climb:
+                {
+                    // wspinacz: po drabinie na szczyt muru; jesli dojdzie - wdziera sie na wieze
+                    climbT += dt * slowMul * speedMul / Mathf.Max(0.5f, climbTime);
+                    float u = Mathf.Clamp01(climbT);
+                    Vector3 inward = center - climbFrom; inward.y = 0f;
+                    inward = inward.sqrMagnitude > 1e-4f ? inward.normalized : Vector3.forward;
+                    pos = climbFrom + inward * (0.45f * u) + Vector3.up * (ClimbHeight * u);
+                    phase += dt * 9f;
+                    AnimateClimb();
+                    if (u >= 1f)
+                    {
+                        if (GameManager.I)
+                        {
+                            GameManager.I.DamageTower(damage, pos);
+                            GameManager.I.Msg("Wspinacz na murach!", "Zestrzel ich, zanim wejdą na górę", 2f);
+                        }
+                        Sfx.Play(Sfx.Id.WarCry, pos, 1f, 1.2f);
+                        Vanish();
+                        return;
+                    }
                     break;
                 }
                 case S.Attack:
@@ -187,9 +275,12 @@ namespace WizardTower
 
             // odrzut po trafieniu
             Vector3 walk = pos - transform.position;
-            pos += knock * dt;
+            if (state != S.Climb)
+            {
+                pos += knock * dt;
+                if (GameManager.I) pos.y = GameManager.I.GroundHeight(pos);
+            }
             knock = Vector3.Lerp(knock, Vector3.zero, dt * 5f);
-            if (GameManager.I) pos.y = GameManager.I.GroundHeight(pos);
             if (dt > 0f)
             {
                 walk.y = 0f;
@@ -197,14 +288,217 @@ namespace WizardTower
             }
             transform.position = pos;
 
-            if (dist > 0.1f)
-            {
-                var look = Quaternion.LookRotation(to.normalized, Vector3.up);
-                transform.rotation = Quaternion.Slerp(transform.rotation, look, dt * 6f);
-            }
+            // idzie: patrzy przed siebie (sciezka sie wije); stoi: patrzy na wieze
+            Vector3 face = state == S.Walk && moveDir.sqrMagnitude > 0.01f ? moveDir : dist > 0.1f ? to.normalized : Vector3.zero;
+            if (face.sqrMagnitude > 0.01f)
+                transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.LookRotation(face, Vector3.up), dt * 6f);
 
             if (hitFlash > 0f) hitFlash -= dt;
             UpdateTint();
+        }
+
+        // ---------------------------------------------------------------- marsz po sciezce
+
+        Vector3 moveDir;
+        float weaveSeed;
+
+        static float FlatSq(Vector3 v) => v.x * v.x + v.z * v.z;
+
+        /// <summary>Nastepny punkt kretej sciezki (z przesunieciem w bok), a po jej koncu - wieza.</summary>
+        Vector3 WalkTarget(Vector3 pos)
+        {
+            if (path == null) return center;
+            if (!pathSynced)
+            {
+                // start (albo goblin przestawiony recznie, np. w tescie): ruszaj od najblizszego punktu sciezki
+                pathSynced = true;
+                weaveSeed = Random.value * 10f;
+                float best = float.MaxValue;
+                int bi = 0;
+                for (int k = 0; k < path.Length; k++)
+                {
+                    float d = FlatSq(path[k] - pos);
+                    if (d < best) { best = d; bi = k; }
+                }
+                wp = Mathf.Min(bi + 1, path.Length);
+            }
+            while (wp < path.Length)
+            {
+                Vector3 t = PathPoint(wp);
+                if (FlatSq(t - pos) > 0.64f) return t;
+                wp++;
+            }
+            return center;
+        }
+
+        Vector3 PathPoint(int k)
+        {
+            Vector3 seg = path[k] - path[Mathf.Max(0, k - 1)];
+            seg.y = 0f;
+            Vector3 side = seg.sqrMagnitude > 1e-6f ? Vector3.Cross(Vector3.up, seg.normalized) : Vector3.zero;
+            // zwiadowca biegnie zygzakiem
+            float lat = lateral + weave * Mathf.Sin(Time.time * 2.3f + weaveSeed);
+            return path[k] + side * lat;
+        }
+
+        // ---------------------------------------------------------------- wspinacz
+
+        const float ClimbHeight = 9.1f;
+        GameObject plantedLadder;
+
+        void StartClimb(Vector3 pos)
+        {
+            state = S.Climb;
+            climbT = 0f;
+            climbFrom = pos;
+            Vector3 inward = center - pos; inward.y = 0f;
+            inward = inward.sqrMagnitude > 1e-4f ? inward.normalized : Vector3.forward;
+            Material wood = null;
+            if (ladder)
+            {
+                var r = ladder.GetComponentInChildren<Renderer>();
+                if (r) wood = r.sharedMaterial;
+                ladder.gameObject.SetActive(false);
+            }
+            plantedLadder = BuildLadder(pos + inward * 0.25f, inward, ClimbHeight + 1.2f, wood);
+            Sfx.Play(Sfx.Id.Swing, pos, 0.9f, 0.6f);
+        }
+
+        /// <summary>Drabina oparta o mur (z prostych klockow, szczeble co 45 cm).</summary>
+        static GameObject BuildLadder(Vector3 foot, Vector3 inward, float height, Material mat)
+        {
+            var root = new GameObject("Ladder");
+            root.transform.position = foot;
+            root.transform.rotation = Quaternion.LookRotation(-inward) * Quaternion.Euler(-7f, 0f, 0f);
+            void Part(Vector3 c, Vector3 s)
+            {
+                var p = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Destroy(p.GetComponent<Collider>());
+                p.transform.SetParent(root.transform, false);
+                p.transform.localPosition = c;
+                p.transform.localScale = s;
+                if (mat) p.GetComponent<Renderer>().sharedMaterial = mat;
+            }
+            foreach (float x in new[] { -0.3f, 0.3f }) Part(new Vector3(x, height * 0.5f, 0f), new Vector3(0.09f, height, 0.09f));
+            for (float y = 0.4f; y < height - 0.2f; y += 0.45f) Part(new Vector3(0f, y, 0f), new Vector3(0.62f, 0.06f, 0.07f));
+            return root;
+        }
+
+        void AnimateClimb()
+        {
+            float s = Mathf.Sin(phase);
+            if (armL) armL.localRotation = qArmL * Quaternion.Euler(-150f + s * 25f, 0, 0);
+            if (armR) armR.localRotation = qArmR * Quaternion.Euler(-150f - s * 25f, 0, 0);
+            if (legL) legL.localRotation = qLegL * Quaternion.Euler(-35f + s * 30f, 0, 0);
+            if (legR) legR.localRotation = qLegR * Quaternion.Euler(-35f - s * 30f, 0, 0);
+        }
+
+        // ---------------------------------------------------------------- moce: leczenie, przywolywanie, teleport, szal
+
+        void UpdatePowers(float dt)
+        {
+            var gm = GameManager.I;
+            if (!gm || state == S.Cheer) return;
+            if (healFlash > 0f) healFlash -= dt;
+            if (invulnT > 0f)
+            {
+                invulnT -= dt;
+                if (invulnT <= 0f && bubble) bubble.SetActive(false);
+            }
+            if (healInterval > 0f && (healT -= dt) <= 0f)
+            {
+                healT = healInterval;
+                int n = 0;
+                foreach (var g in gm.Goblins)
+                    if (g && g != this && !g.IsDead && g.HpFrac < 0.999f && FlatSq(g.transform.position - transform.position) < healRadius * healRadius)
+                    {
+                        g.Heal(healAmount);
+                        n++;
+                    }
+                if (n > 0)
+                {
+                    MagicBurst(transform.position + Vector3.up * 1.4f * transform.lossyScale.y, 1f);
+                    Sfx.Play(Sfx.Id.Drink, transform.position, 0.8f, 1.3f);
+                }
+            }
+            if (summonInterval > 0f && (summonT -= dt) <= 0f)
+            {
+                summonT = summonInterval;
+                Summon(summonKind, summonCount);
+            }
+            if (teleportInterval > 0f && state == S.Walk && (teleportT -= dt) <= 0f)
+            {
+                teleportT = teleportInterval;
+                Teleport(9f);
+            }
+            if (enrageAt > 0f && !enraged && HpFrac < enrageAt)
+            {
+                enraged = true;
+                speedMul *= 1.8f;
+                attackInterval *= 0.6f;
+                Sfx.Play(Sfx.Id.WarCry, transform.position, 1f, 0.45f);
+                Haptics.Pulse(0.4f, 0.3f);
+                gm.Msg(displayName + " wpada w szał!", "Idzie szybciej i mocniej rzuca", 2.5f);
+            }
+            if (kingPhases && phase2 < 2 && HpFrac < (phase2 == 0 ? 0.66f : 0.33f))
+            {
+                phase2++;
+                invulnT = 3.5f;
+                if (bubble) bubble.SetActive(true);
+                speedMul *= 1.2f;
+                Summon(EnemyKind.Brute, 2);
+                Summon(EnemyKind.Bomber, 3);
+                Sfx.Play(Sfx.Id.WarCry, transform.position, 1f, 0.5f);
+                gm.Msg(displayName + " wzywa posiłki!", "Tarcza zaraz zniknie", 2.5f);
+            }
+        }
+
+        public void Heal(float fraction)
+        {
+            if (state == S.Dead) return;
+            hp = Mathf.Min(maxHpScaled, hp + maxHpScaled * fraction);
+            healFlash = 0.4f;
+            UpdateTint();
+        }
+
+        void MagicBurst(Vector3 p, float size)
+        {
+            if (!magicFx) return;
+            var fx = Instantiate(magicFx, p, Quaternion.identity);
+            fx.transform.localScale = Vector3.one * size;
+            Destroy(fx, 3f);
+        }
+
+        float AlongNow() => path != null ? GoblinPaths.AlongAt(PathIndex, Mathf.Clamp(wp - 1, 0, path.Length - 1)) : 0f;
+
+        void Summon(EnemyKind k, int count)
+        {
+            var gm = GameManager.I;
+            if (!gm || !gm.spawner || PathIndex < 0 || state == S.Dead) return;
+            float along = AlongNow();
+            var plan = gm.spawner.Plan;
+            for (int i = 0; i < count; i++)
+            {
+                var g = gm.spawner.SpawnOnPath(k, PathIndex, Mathf.Max(0f, along + Random.Range(-4f, 1f)), Random.Range(-1.6f, 1.6f),
+                    plan != null ? plan.speedMul : 1f, plan != null ? plan.hpMul : 1f);
+                if (g) MagicBurst(g.transform.position + Vector3.up * 0.8f, 1f);
+            }
+            Sfx.Play(Sfx.Id.Cast, transform.position, 1f, 0.7f);
+        }
+
+        void Teleport(float forward)
+        {
+            if (path == null) return;
+            float along = AlongNow() + forward;
+            Vector3 np = GoblinPaths.PointAt(PathIndex, along);
+            if (FlatSq(np - center) < (stopR + 2f) * (stopR + 2f)) return;
+            if (poofPrefab) Destroy(Instantiate(poofPrefab, AimPoint, Quaternion.identity), 3f);
+            MagicBurst(AimPoint, 1.6f);
+            if (GameManager.I) np.y = GameManager.I.GroundHeight(np);
+            transform.position = np;
+            wp = Mathf.Min(GoblinPaths.IndexAt(PathIndex, along) + 1, path.Length);
+            MagicBurst(AimPoint, 1.6f);
+            Sfx.Play(Sfx.Id.Cast, np, 1f, 1.3f);
         }
 
         void AnimateWalk(float amount)
@@ -261,7 +555,7 @@ namespace WizardTower
             flat.y = 0f;
             Vector3 target = c + flat.normalized * 4.75f + Vector3.up * Random.Range(1.5f, 6.5f);
             if (rockMesh && rockMaterial)
-                ThrownRock.Throw(rockMesh, rockMaterial, hand, target, isBoss ? 0.6f : isBrute ? 0.3f : 0.18f, damage, poofPrefab);
+                ThrownRock.Throw(rockMesh, rockMaterial, hand, target, rockSize > 0f ? rockSize : isBoss ? 0.6f : isBrute ? 0.3f : 0.18f, damage, poofPrefab);
             else
                 gm.DamageTower(damage, target);
             Sfx.Play(Sfx.Id.Swing, hand, 0.8f, isBoss ? 0.5f : isBrute ? 0.7f : 1.1f);
@@ -269,10 +563,19 @@ namespace WizardTower
 
         void UpdateTint()
         {
-            int want = hitFlash > 0f ? 1 : slowT > 0f ? 2 : burnT > 0f && Mathf.Repeat(Time.time * 5f, 1f) < 0.45f ? 3 : 0;
+            int want = hitFlash > 0f ? 1 : healFlash > 0f ? 4 : invulnT > 0f ? 6 : slowT > 0f ? 2
+                : burnT > 0f && Mathf.Repeat(Time.time * 5f, 1f) < 0.45f ? 3 : enraged ? 5 : 0;
             if (want == tint) return;
             tint = want;
-            var c = want == 1 ? new Color(1f, 0.95f, 0.85f) : want == 2 ? new Color(0.55f, 0.85f, 1f) : new Color(1f, 0.45f, 0.12f);
+            var c = want switch
+            {
+                1 => new Color(1f, 0.95f, 0.85f),
+                2 => new Color(0.55f, 0.85f, 1f),
+                4 => new Color(0.55f, 1f, 0.6f),
+                5 => new Color(1f, 0.55f, 0.5f),
+                6 => new Color(1f, 0.92f, 0.55f),
+                _ => new Color(1f, 0.45f, 0.12f)
+            };
             foreach (var r in rends)
             {
                 if (!r) continue;
@@ -351,6 +654,13 @@ namespace WizardTower
         public bool Hit(float dmg, Vector3 from, bool headshot = false)
         {
             if (state == S.Dead) return false;
+            if (invulnT > 0f)
+            {
+                // tarcza krola: strzaly odbijaja sie z brzekiem
+                Sfx.Play(Sfx.Id.ArrowHit, transform.position + Vector3.up, 0.8f, 1.7f);
+                return false;
+            }
+            if (!headshot) dmg *= bodyArmor;   // kamienna skora: boli tylko w glowe
             hp -= dmg;
             hitFlash = 0.12f;
             flinch = 1f;
@@ -379,6 +689,8 @@ namespace WizardTower
             hitFlash = 0f;
             UpdateTint();
             if (fuseLight) fuseLight.enabled = false;
+            if (bubble) bubble.SetActive(false);
+            if (plantedLadder) Destroy(plantedLadder, 2.5f);
             if (isBomber) BombBlast(transform.position + Vector3.up * 0.7f);
 
             var rb = GetComponent<Rigidbody>();
@@ -461,6 +773,7 @@ namespace WizardTower
         {
             if (poofPrefab) Destroy(Instantiate(poofPrefab, transform.position + Vector3.up * 0.5f, Quaternion.identity), 3f);
             if (poppedHead) Destroy(poppedHead.gameObject);
+            if (plantedLadder) Destroy(plantedLadder);
             Unregister();
             Destroy(gameObject);
         }

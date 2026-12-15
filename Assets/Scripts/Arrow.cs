@@ -13,8 +13,15 @@ namespace WizardTower
     {
         public float length = 0.78f;
         public float radius = 0.06f;
-        [Tooltip("Grawitacja strzaly: przy pelnym naciagu z ~50 m trzeba mierzyc lekko nad glowe goblina, slabo naciagnieta leci wyraznym lukiem")]
+        [Header("Lot")]
+        [Tooltip("Grawitacja na poczatku lotu: przy pelnym naciagu z ~50 m trzeba mierzyc lekko nad glowe goblina")]
         public float gravityScale = 0.22f;
+        [Tooltip("Po tym czasie (s) strzala zaczyna tracic predkosc i mocniej spadac")]
+        public float lateStart = 0.6f;
+        [Tooltip("Od tego czasu (s) opor i grawitacja sa pelne - strzal w niebo zatacza pelny luk")]
+        public float lateFull = 1.4f;
+        public float lateGravity = 3f;
+        public float lateDrag = 1.1f;
         public float life = 7f;
         public TrailRenderer trail;
         public Light glow;
@@ -39,11 +46,37 @@ namespace WizardTower
         /// (poprawka na opadanie i ruch celu). Tylko dla testow i zrzutow ekranu - w grze nie ma pomocy w celowaniu.</summary>
         public Vector3 SolveHit(Vector3 from, Vector3 to, Vector3 targetVel, float speed)
         {
+            // metoda strzelecka: symuluj lot, popraw punkt celowania o chybienie, powtorz
             Vector3 aim = to;
-            for (int i = 0; i < 2; i++) aim = to + targetVel * ((aim - from).magnitude / speed);
-            Vector3 d = aim - from;
-            float t = Mathf.Max(0.03f, d.magnitude / speed);
-            return d / t - 0.5f * Physics.gravity * gravityScale * Heroes.Current.gravity * t;
+            float tHit = 0f;
+            for (int it = 0; it < 8; it++)
+            {
+                Vector3 target = to + targetVel * tHit;
+                Vector3 flatTo = target - from; flatTo.y = 0f;
+                Vector3 p = from, v = (aim - from).normalized * speed;
+                float t = 0f;
+                const float dt = 0.005f;
+                while (t < 6f)
+                {
+                    Vector3 flat = p - from; flat.y = 0f;
+                    if (flat.sqrMagnitude >= flatTo.sqrMagnitude) break;
+                    Fly(ref v, t, dt, Heroes.Current.gravity);
+                    p += v * dt;
+                    t += dt;
+                }
+                tHit = t;
+                aim += target - p;
+            }
+            return (aim - from).normalized * speed;
+        }
+
+        /// <summary>Model lotu: przez pierwsze ~0.6 s strzala leci prawie prosto (lekka grawitacja), potem traci
+        /// predkosc (opor powietrza) i spada coraz mocniej - strzal w niebo zatacza pelny luk i wraca na ziemie.</summary>
+        void Fly(ref Vector3 v, float t, float dt, float gMul)
+        {
+            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(lateStart, lateFull, t));
+            v += Physics.gravity * (Mathf.Lerp(gravityScale, lateGravity, k) * gMul * dt);
+            v *= Mathf.Max(0f, 1f - lateDrag * k * dt);
         }
 
         /// <summary>Wystrzal. velocity = predkosc grotu, power 0..1 = sila naciagniecia.</summary>
@@ -77,7 +110,7 @@ namespace WizardTower
                 Color tc = magic ? c : hero.trail;
                 trail.Clear();
                 trail.emitting = true;
-                trail.time = magic ? 0.85f : 0.7f;
+                trail.time = magic ? 1.3f : 1.1f;   // dluga smuga: widac caly luk strzalu w niebo
                 trail.minVertexDistance = 0.12f;
                 trail.widthMultiplier = magic ? 0.13f : 0.1f;
                 var grad = new Gradient();
@@ -104,7 +137,7 @@ namespace WizardTower
                 return;
             }
 
-            vel += Physics.gravity * gravityScale * gravMul * dt;
+            Fly(ref vel, age - dt, dt, gravMul);
 
             Vector3 step = vel * dt;
             float dist = step.magnitude;
@@ -138,6 +171,14 @@ namespace WizardTower
         bool OnHit(Collider col, Vector3 p, Vector3 dir)
         {
             var gm = GameManager.I;
+            var shield = col.GetComponent<ShieldBlock>();
+            if (shield && !shield.Broken)
+            {
+                // tarcza tarczownika: strzala wbija sie w drewno, goblin nic nie czuje
+                shield.Hit(p, dir);
+                Stick(p, dir, col.transform);
+                return true;
+            }
             var g = col.GetComponentInParent<Goblin>();
             if (g)
             {

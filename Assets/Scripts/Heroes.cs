@@ -64,7 +64,7 @@ namespace WizardTower
                 id = HeroId.Dwarf, name = "Krasnolud", bow = "Ciężki łuk bojowy",
                 lore = "Wolny naciąg, ogromne obrażenia, wysoki łuk lotu.",
                 perk = "Grot <b>wybucha</b> przy trafieniu\ni rani gobliny obok.",
-                unlock = "Pokonaj Wodza Ogrów (fala 5)", unlockWave = 5,
+                unlock = "Pokonaj Wodza Ogrów (fala 8)", unlockWave = 8,
                 color = new Color(1f, 0.52f, 0.25f), trail = new Color(1f, 0.55f, 0.22f),
                 wood = new Color(0.42f, 0.26f, 0.16f), woodDark = new Color(0.2f, 0.13f, 0.09f),
                 metal = new Color(0.95f, 0.56f, 0.28f), grip = new Color(0.62f, 0.14f, 0.1f),

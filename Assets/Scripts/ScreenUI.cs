@@ -102,7 +102,7 @@ namespace WizardTower
         float menuT;
 
         // game over
-        Text goTitle, goRecord, goStats;
+        Text goTitle, goRecord, goStats, bossName;
         Coroutine goRoutine;
 
         DepthOfField dof;
@@ -254,9 +254,9 @@ namespace WizardTower
             bossRt.Place(new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(780f, 74f), new Vector2(0.5f, 1f));
             bossGroup = bossRt.Group();
             bossGroup.alpha = 0f;
-            UiKit.Txt(bossRt, "Name", "WÓDZ OGRÓW", 28, new Color(1f, 0.78f, 0.62f), TextAnchor.UpperCenter).Display()
-                .Outlined(new Color(0.15f, 0.02f, 0f, 0.8f), 1.5f).Shadowed()
-                .rectTransform.Place(new Vector2(0.5f, 1f), Vector2.zero, new Vector2(780f, 36f));
+            bossName = UiKit.Txt(bossRt, "Name", "WÓDZ OGRÓW", 28, new Color(1f, 0.78f, 0.62f), TextAnchor.UpperCenter).Display()
+                .Outlined(new Color(0.15f, 0.02f, 0f, 0.8f), 1.5f).Shadowed();
+            bossName.rectTransform.Place(new Vector2(0.5f, 1f), Vector2.zero, new Vector2(780f, 36f));
             var btrack = UiKit.Img(bossRt, "Track", UiKit.Rounded, new Color(0f, 0f, 0f, 0.7f), true, 1.6f);
             btrack.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0f, 4f), new Vector2(760f, 24f), new Vector2(0.5f, 0f));
             bossGhost = MakeFill(btrack.rectTransform, "Ghost", new Color(1f, 0.9f, 0.7f, 0.5f), out _);
@@ -780,7 +780,7 @@ namespace WizardTower
                 int k = i;
                 Hook(UpgradeCard.Build(shopCards, s.def, (i + 1).ToString(), new Vector2(x0 + i * (w + gap), 0f), w, s.price, s.sold), () => gm.Buy(k));
             }
-            Hook(UpgradeCard.BuildRepair(shopCards, n.ToString(), new Vector2(x0 + (n - 1) * (w + gap), 0f), w, GameManager.RepairPrice, gm.TowerHp / gm.MaxHp),
+            Hook(UpgradeCard.BuildRepair(shopCards, n.ToString(), new Vector2(x0 + (n - 1) * (w + gap), 0f), w, gm.RepairPrice, gm.TowerHp / gm.MaxHp),
                 gm.BuyRepair);
             rerollLabel.text = "LOSUJ PONOWNIE   " + gm.RerollPrice;
             rerollLabel.color = gm.Coins >= gm.RerollPrice ? UiKit.Parchment : new Color(1f, 0.5f, 0.45f);
@@ -1243,6 +1243,8 @@ namespace WizardTower
         {
             var gm = GameManager.I;
             int t = Mathf.FloorToInt(gm.PlayTime);
+            goTitle.text = gm.Won ? "ZWYCIĘSTWO!" : "WIEŻA PADŁA";
+            goTitle.color = gm.Won ? new Color(1f, 0.85f, 0.4f) : Color.white;
             goStats.text =
                 "Przetrwane fale:  <color=#FFD36B><b>" + gm.WavesCleared + "</b></color>      Rekord:  <b>" + gm.BestWave + "</b>\n" +
                 "Zebrane monety:  <color=#FFD36B><b>" + gm.CoinsEarned + "</b></color>      Gobliny:  <b>" + gm.Kills + "</b>\n" +
@@ -1327,13 +1329,15 @@ namespace WizardTower
             if (bossOn)
             {
                 float bf = boss.HpFrac;
+                string bn = boss.displayName.ToUpperInvariant() + (boss.Invulnerable ? "  ·  TARCZA" : "");
+                if (bossName.text != bn) bossName.text = bn;
                 SetFill(bossFill, bf);
                 bossGhostV = bossGhostV > bf ? Mathf.MoveTowards(bossGhostV, bf, udt * 0.3f) : bf;
                 SetFill(bossGhost, bossGhostV);
             }
             else bossGhostV = 1f;
 
-            waveVal.text = Mathf.Max(1, gm.Wave).ToString();
+            waveVal.text = Mathf.Max(1, gm.Wave) + "/" + WaveDefs.Total;
             goblinVal.text = gm.AliveGoblins.ToString();
             if (gm.Coins != lastScore)
             {

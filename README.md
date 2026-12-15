@@ -1,7 +1,7 @@
 # 🏹 Wieża Łucznika (VR + PC)
 
-Gra w Unity: stoisz z łukiem na wieży bramnej zamku o zachodzie słońca, a z jaskiń w górach wychodzą fale goblinów, które ciskają w mury kamieniami. Między ścieżkami stoją ich obozy oblężnicze z katapultami.
-Naciągasz cięciwę, strzelasz łukiem po balistycznym torze, za gobliny dostajesz **monety**, a po każdej fali wydajesz je w **sklepie**. Grasz jedną z **trzech postaci** z innym łukiem - kolejne odblokowujesz w grze. Wieża ma przetrwać jak najdłużej.
+Gra w Unity: stoisz z łukiem na wieży bramnej zamku o zachodzie słońca, a z jaskiń w górach krętymi ścieżkami nadciągają fale goblinów, które ciskają w mury kamieniami. Na początku jest jedna jaskinia - po każdym pokonanym bossie z ziemi wynurza się kolejna, aż do czterech.
+Naciągasz cięciwę, strzelasz łukiem po balistycznym torze, za gobliny dostajesz **monety**, a po każdej fali wydajesz je w **sklepie**. Grasz jedną z **trzech postaci** z innym łukiem - kolejne odblokowujesz w grze. Cel: przetrwać **30 fal** i pokonać czterech różnych bossów.
 
 Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz cięciwę) albo **na zwykłym komputerze** (mysz + klawiatura). Gra sama wykrywa, czy gogle są podłączone.
 
@@ -15,6 +15,8 @@ Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz ci
 | ![Wybór postaci](Docs/pc_postacie.png) | ![Sklep między falami](Docs/pc_sklep.png) |
 | ![Koniec gry](Docs/pc_koniec.png) | ![Jak grać](Docs/pc_jak_grac.png) |
 | ![Zamek](Docs/pc_zamek.png) | ![Jaskinia goblinów](Docs/pc_jaskinia.png) |
+| ![Nowa jaskinia wynurza się z ziemi](Docs/pc_nowa_jaskinia.png) | ![Nowi wrogowie i bossowie](Docs/pc_wrogowie.png) |
+| ![Wspinacz na drabinie](Docs/pc_wspinacz.png) | |
 
 **Widok z gogli VR**
 
@@ -59,13 +61,14 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 ## Zasady
 
 - Przy pierwszej grze odpala się krótki **samouczek** (strzał, trzy gobliny do zestrzelenia, skąd idą wrogowie). Można go powtórzyć z ekranu *Jak grać*.
-- Gobliny wychodzą z **jaskiń** na końcu trzech ścieżek; przed wylotem jaskini, z której idzie atak, świeci czerwony słup światła. Przed falą świecą ścieżki, którymi przyjdzie, a strzałki przy krawędzi ekranu (PC) pokazują wrogów poza kadrem.
+- Gra ma **30 fal**. Gobliny wychodzą z **jaskiń** i idą do wieży **krętymi ścieżkami** (ok. 65 m). Na starcie otwarta jest **jedna jaskinia**; po każdym bossie (fale 8, 15 i 22) ziemia drży i **wynurza się kolejna** - z nową ścieżką do wieży, więc pod koniec atakują z czterech stron. Przed wylotem otwartej jaskini świeci czerwony słup światła, świecą też ścieżki, którymi idzie fala, a strzałki przy krawędzi ekranu (PC) pokazują wrogów poza kadrem.
+- Każda fala ma swój motyw (np. *Tarczownicy*, *Zwiadowcy*, *Wspinacze*), a nowy rodzaj wroga gra przedstawia przy pierwszym spotkaniu.
 - Strzał w **głowę** = podwójne obrażenia. Kilka goblinów jedną strzałą / wybuchem = **COMBO**.
-- Co 3. fala idą **brutale**, od 2. fali **bombowce** (zestrzel je, zanim wybuchną pod murem), co 5. fala **Wódz Ogrów** z paskiem życia.
+- Wrogowie dochodzą stopniowo - patrz tabela niżej. Bossowie mają pasek życia z imieniem.
 - Wieża nie ma paska HP - jej stan widać **po niej samej**: uszkodzona zaczyna się palić i dymić, a gra ostrzega „Wieża słabnie!”.
-- Za każdego goblina wpadają **monety** (więcej za trudniejszych wrogów i combo), a za przetrwaną falę i pokonanie Wodza Ogrów - premia.
+- Za każdego goblina wpadają **monety** (więcej za trudniejszych wrogów i combo), a za przetrwaną falę i pokonanie bossa - premia. Ulepszenia szybko drożeją (każdy poziom ok. 1,5× droższy), a naprawa wieży drożeje z każdą falą, więc monet nie zabraknie na co wydać do końca gry.
 - Po każdej fali otwiera się **sklep**: 3 losowe ulepszenia (każdy kolejny poziom drożeje), **naprawa wieży** (+30 HP), **losowanie** nowej oferty (coraz droższe) i przycisk *Następna fala*. Ulepszenia: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
-- Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). **Nie ma pomocy w celowaniu**: strzała opada, więc z daleka (gobliny wychodzą z jaskiń ok. 50 m od wieży) celuj lekko nad głowę, a do idących - z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
+- Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). **Nie ma pomocy w celowaniu**: strzała opada, więc z daleka (jaskinie są ok. 60 m od wieży) celuj lekko nad głowę, a do idących - z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
 
 ### Postacie
 
@@ -73,7 +76,27 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 |---|---|---|---|
 | **Łowca** | Łuk myśliwski - zrównoważony | +25% monet | od początku |
 | **Elfka** | Długi łuk elfów - szybki naciąg, płaski tor, słabsze strzały | każda strzała przebija 1 goblina | przetrwaj 3 fale |
-| **Krasnolud** | Ciężki łuk bojowy - wolny naciąg, mocno opada, ogromne obrażenia | strzały wybuchają przy trafieniu | pokonaj Wodza Ogrów (fala 5) |
+| **Krasnolud** | Ciężki łuk bojowy - wolny naciąg, mocno opada, ogromne obrażenia | strzały wybuchają przy trafieniu | pokonaj Wodza Ogrów (fala 8) |
+
+### Wrogowie
+
+| Wróg | Od fali | Co robi |
+|---|---|---|
+| **Goblin** | 1 | rzuca kamieniami spod murów |
+| **Bombowiec** | 2 | biegnie pod mur i wybucha - zestrzel go wcześniej |
+| **Zwiadowca** | 3 | szybki, biegnie zygzakiem |
+| **Brutal** | 4 | duży i wytrzymały, rzuca ciężkimi kamieniami |
+| **Tarczownik** | 6 | tarcza zatrzymuje strzały (pęka po 3 trafieniach) - celuj w głowę nad nią |
+| **Szaman** | 10 | stoi z tyłu i co kilka sekund leczy gobliny wokół siebie |
+| **Wspinacz** | 12 | stawia drabinę pod wieżą i się po niej wspina - zdejmij go, zanim wejdzie na górę |
+| **Łucznik** | 17 | zatrzymuje się daleko i strzela płonącymi strzałami |
+
+| Boss | Fala | Moc |
+|---|---|---|
+| **Wódz Ogrów** | 8 | ogromny, rzuca głazami |
+| **Arcyszaman** | 15 | teleportuje się do przodu, wzywa zwiadowców, leczy |
+| **Kamienny Troll** | 22 | kamienna skóra - w tułów tylko 40% obrażeń, w głowę pełne; poniżej 40% życia wpada w szał |
+| **Król Goblinów** | 30 | przy 2/3 i 1/3 życia osłania się złotą tarczą i wzywa brutali i bombowce; po nim - **zwycięstwo** |
 
 Rekord fal i wybrana postać zapisują się między uruchomieniami gry.
 
@@ -117,10 +140,11 @@ Wszystko jest generowane skryptami, więc łatwo to zmieniać:
 | Co | Gdzie |
 |---|---|
 | Modele 3D (lowpoly): wieża, zamek (mury, baszty, donżon, chaty), jaskinia, obóz goblinów (namioty, palisada, katapulta, sztandary), łuk, strzała, gobliny, drzewa, trawa itd. | `Blender/build_models.py` → `Assets/Models/*.fbx`, plus `Blender/Models.blend` |
-| Scena, materiały, efekty, URP (SSAO, bloom, cienie), OpenXR, rig VR | `Assets/Editor/WizardTowerBuilder.cs` (menu **Wieża → Zbuduj wszystko**) |
+| Teren (łąka, wzgórza, klif, udeptane kręte ścieżki) | `Assets/Scripts/IslandTerrain.cs` + `GoblinPaths.cs`: siatka generowana w kodzie przy starcie |
+| Scena, materiały, efekty, nowi wrogowie (przemalowane modele + tarcza, drabina, kostur, korona), URP (SSAO, bloom, cienie), OpenXR, rig VR | `Assets/Editor/WizardTowerBuilder.cs` (menu **Wieża → Zbuduj wszystko**) |
 | Interfejs PC (menu, HUD, wybór postaci, sklep, samouczek, pauza, ustawienia) | `Assets/Scripts/ScreenUI.cs` + `UiKit.cs`: budowany w kodzie, grafiki UI generowane proceduralnie |
 | Logika gry | `Assets/Scripts/` |
-| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, zakup w sklepie, pauza) - *Window → General → Test Runner* |
+| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, zakup w sklepie, pauza), `Assets/Tests/WavesAndEnemiesTest.cs` (30 fal i bossowie, kręta ścieżka, wynurzanie jaskini, tarcza, leczenie, pancerz trolla, tarcza króla, wspinacz) - *Window → General → Test Runner* |
 
 ### Przebudowanie modeli z Blendera
 
@@ -141,8 +165,10 @@ Potem w Unity: **Wieża → Zbuduj wszystko**.
 - `GameManager`: stan gry, wieża, monety, sklep, rekord fal (PlayerPrefs)
 - `Heroes`: trzy postacie z różnymi łukami (statystyki, wygląd łuku, odblokowanie)
 - `TowerFire`: ogień i dym na uszkodzonej wieży zamiast paska HP
-- `WaveSpawner` / `PathMarkers`: fale goblinów z trzech jaskiń, świecące słupy i strzałki na ścieżkach
-- `Goblin` + `ThrownRock`: chodzenie, rzut kamieniem w wieżę, animacja proceduralna, ragdoll po śmierci
+- `WaveDefs`: plan 30 fal (motywy, kolejność nowych wrogów, bossowie, rosnąca trudność)
+- `WaveSpawner` / `PathMarkers`: fale goblinów z otwartych jaskiń, świecące słupy i strzałki wzdłuż krętych ścieżek
+- `GoblinPaths` / `Caves` / `CaveGate` / `IslandTerrain`: kręte ścieżki, jaskinie wynurzające się z ziemi po bossach, teren z odsłanianą ścieżką
+- `Goblin` + `ThrownRock` + `ShieldBlock`: marsz po ścieżce, rzut kamieniem w wieżę, moce (leczenie, wspinaczka, teleport, przywołanie, szał, tarcza króla), tarcza tarczownika, animacja proceduralna, ragdoll po śmierci
 - `Upgrades` / `UpgradeEffects`: ulepszenia, ceny i ich efekty
 - `VrShop` / `ShopButton` / `VrHeroPanel`: sklep i wybór postaci w VR (karty do dotknięcia albo zestrzelenia)
 - `UiCards`: karty ulepszeń i postaci (PC i VR)

@@ -4,23 +4,36 @@ using UnityEngine;
 
 namespace WizardTower
 {
-    public enum EnemyKind { Goblin, Brute, Bomber, Boss }
-
+    /// <summary>
+    /// Prowadzi 30 fal (<see cref="WaveDefs"/>): gobliny wychodza z otwartych jaskin i ida kretymi sciezkami
+    /// (<see cref="GoblinPaths"/>). Po bossie z ziemi wynurza sie nowa jaskinia, po kazdej fali jest sklep,
+    /// a po 30. fali - zwyciestwo.
+    /// </summary>
     public class WaveSpawner : MonoBehaviour
     {
         public Goblin goblinPrefab;
         public Goblin brutePrefab;
         public Goblin bomberPrefab;
         public Goblin bossPrefab;
+        public Goblin runnerPrefab;
+        public Goblin shieldPrefab;
+        public Goblin shamanPrefab;
+        public Goblin climberPrefab;
+        public Goblin archerPrefab;
+        public Goblin bossShamanPrefab;
+        public Goblin bossTrollPrefab;
+        public Goblin bossKingPrefab;
         public Transform towerCenter;
-        public float spawnRadius = 53f;    // 3 m w glebi jaskini (wylot na 50 m)
         public float stopRadius = 10.0f;   // gobliny rzucaja kamieniami z dystansu - widac je zza blanek
-        public float[] pathAngles = { -50f, 0f, 50f };
 
         Coroutine routine;
 
-        /// <summary>Sciezki, z ktorych idzie biezaca fala (indeksy pathAngles).</summary>
+        /// <summary>Jaskinie (indeksy GoblinPaths), z ktorych idzie biezaca fala.</summary>
         public readonly List<int> ActivePaths = new List<int>();
+        /// <summary>Plan biezacej fali (null przed pierwsza fala).</summary>
+        public WavePlan Plan { get; private set; }
+
+        int OpenCount => Caves.I ? Caves.I.OpenCount : 1;
 
         void Start()
         {
@@ -29,42 +42,23 @@ namespace WizardTower
                 gameObject.AddComponent<PathMarkers>().Build(this, gm.fxMaterial);
         }
 
-        /// <summary>Nazwa sciezki z punktu widzenia gracza stojacego na wiezy.</summary>
-        public string PathName(int i)
-        {
-            float a = pathAngles[i];
-            return a < -15f ? "lewej" : a > 15f ? "prawej" : "przodu";
-        }
-
         public string DescribePaths(List<int> list)
         {
-            if (list.Count >= pathAngles.Length) return "ze wszystkich stron";
+            if (list.Count >= 2 && list.Count >= OpenCount) return "ze wszystkich jaskiń";
             var names = new List<string>();
             var sorted = new List<int>(list);
-            sorted.Sort((x, y) => pathAngles[x].CompareTo(pathAngles[y]));
-            foreach (int i in sorted) names.Add(PathName(i));
-            return "z " + string.Join(" i z ", names);
+            sorted.Sort();
+            foreach (int i in sorted) names.Add(GoblinPaths.Names[i]);
+            return string.Join(" i ", names);
         }
 
-        void PickPaths(int wave, bool boss)
+        void PickPaths(bool boss)
         {
             ActivePaths.Clear();
-            int n = pathAngles.Length;
-            int mid = n / 2;
-            int want = wave <= 1 ? 1 : wave <= 3 ? 2 : wave >= 6 ? n : Random.Range(2, n + 1);
-            if (wave == 1) ActivePaths.Add(mid);
-            else
-            {
-                var pool = new List<int>();
-                for (int i = 0; i < n; i++) pool.Add(i);
-                if (boss) { ActivePaths.Add(mid); pool.Remove(mid); }
-                while (ActivePaths.Count < want && pool.Count > 0)
-                {
-                    int k = Random.Range(0, pool.Count);
-                    ActivePaths.Add(pool[k]);
-                    pool.RemoveAt(k);
-                }
-            }
+            int open = Mathf.Min(OpenCount, GoblinPaths.Count);
+            for (int i = 0; i < open; i++) ActivePaths.Add(i);
+            // czasem jedna ze starszych jaskin odpoczywa (najnowsza zawsze atakuje)
+            if (open >= 3 && !boss && Random.value < 0.35f) ActivePaths.RemoveAt(Random.Range(0, open - 1));
             if (PathMarkers.I) PathMarkers.I.SetActive(ActivePaths);
         }
 
@@ -79,6 +73,7 @@ namespace WizardTower
             if (routine != null) StopCoroutine(routine);
             routine = null;
             ActivePaths.Clear();
+            Plan = null;
             if (PathMarkers.I) PathMarkers.I.SetActive(null);
         }
 
@@ -86,35 +81,30 @@ namespace WizardTower
         {
             var gm = GameManager.I;
             yield return new WaitForSeconds(3f);
-            int wave = 0;
-            while (gm.State == GameState.Playing)
+            for (int wave = 1; wave <= WaveDefs.Total && gm.State == GameState.Playing; wave++)
             {
-                wave++;
-                bool bossWave = wave % 5 == 0 && bossPrefab;
-                PickPaths(wave, bossWave);
-                gm.OnWaveStarted(wave);
+                var plan = WaveDefs.Make(wave);
+                Plan = plan;
+                PickPaths(plan.hasBoss);
+                gm.OnWaveStarted(wave, plan, DescribePaths(ActivePaths));
                 yield return new WaitForSeconds(3f);
+                if (plan.newKind.HasValue)
+                    gm.Msg("Nowy wróg: " + WaveDefs.Name(plan.newKind.Value), WaveDefs.Tip(plan.newKind.Value), 4.5f);
 
-                int count = Mathf.Min(28, 3 + wave * 2);
-                int brutes = wave >= 3 ? (wave - 1) / 2 : 0;
-                int bombers = wave >= 2 ? Mathf.Min(6, 1 + (wave - 2) / 2) : 0;
-                bool boss = bossWave;
-                float interval = Mathf.Max(0.4f, 2.3f - wave * 0.15f);
-                float speedMul = 1f + Mathf.Min(0.6f, (wave - 1) * 0.05f);
-                float hpMul = 1f + (wave - 1) * 0.13f;
-
-                var queue = new List<EnemyKind>();
-                for (int i = 0; i < count; i++) queue.Add(EnemyKind.Goblin);
-                for (int i = 0; i < brutes; i++) queue.Insert(Random.Range(queue.Count / 2, queue.Count + 1), EnemyKind.Brute);
-                for (int i = 0; i < bombers; i++) queue.Insert(Random.Range(2, queue.Count + 1), EnemyKind.Bomber);
-                if (boss) queue.Insert(queue.Count / 2, EnemyKind.Boss);
-
-                foreach (var kind in queue)
+                int bossAt = plan.hasBoss ? plan.queue.Count * 2 / 5 : -1;
+                for (int i = 0; i <= plan.queue.Count; i++)
                 {
                     if (gm.State != GameState.Playing) yield break;
-                    var g = Spawn(kind, speedMul, hpMul);
-                    if (kind == EnemyKind.Boss) gm.OnBossSpawned(g);
-                    yield return new WaitForSeconds(interval * Random.Range(0.6f, 1.4f) * (kind == EnemyKind.Boss ? 2.5f : 1f));
+                    if (i == bossAt)
+                    {
+                        var boss = Spawn(plan.bossKind, plan.speedMul, plan.hpMul);
+                        gm.OnBossSpawned(boss);
+                        yield return new WaitForSeconds(plan.interval * 3f);
+                    }
+                    if (i == plan.queue.Count) break;
+                    var kind = plan.queue[i];
+                    Spawn(kind, plan.speedMul, plan.hpMul);
+                    yield return new WaitForSeconds(plan.interval * Random.Range(0.6f, 1.4f) * (kind == EnemyKind.Brute ? 1.5f : 1f));
                 }
 
                 while (gm.State == GameState.Playing && gm.Goblins.Count > 0) yield return null;
@@ -123,6 +113,18 @@ namespace WizardTower
                 if (PathMarkers.I) PathMarkers.I.SetActive(null);
                 gm.OnWaveCleared(wave);
                 yield return new WaitForSeconds(1.8f);
+                if (wave >= WaveDefs.Total)
+                {
+                    gm.Victory();
+                    yield break;
+                }
+
+                // po bossie: z ziemi wynurza sie nowa jaskinia
+                if (plan.hasBoss && Caves.I && Caves.I.CanOpenMore)
+                {
+                    yield return Caves.I.OpenNext();
+                    if (gm.State != GameState.Playing) yield break;
+                }
 
                 // sklep - gra czeka, az gracz kliknie "Nastepna fala"
                 gm.OpenShop();
@@ -132,45 +134,77 @@ namespace WizardTower
             }
         }
 
-        /// <summary>Samouczek: goblin-manekin stojacy w miejscu na srodkowej sciezce.</summary>
+        /// <summary>Samouczek: goblin-manekin stojacy w miejscu na pierwszej sciezce, ok. 'radius' m od wiezy.</summary>
         public Goblin SpawnDummy(float radius, float sideOffset)
         {
             Vector3 c = towerCenter ? towerCenter.position : Vector3.zero;
-            Vector3 dir = Quaternion.Euler(0f, pathAngles[pathAngles.Length / 2], 0f) * Vector3.forward;
-            Vector3 pos = c + dir * radius + Vector3.Cross(Vector3.up, dir) * sideOffset;
+            float along = GoblinPaths.AlongAtRadius(0, radius);
+            Vector3 dir = GoblinPaths.DirAt(0, along);
+            Vector3 pos = GoblinPaths.PointAt(0, along) + Vector3.Cross(Vector3.up, dir) * sideOffset;
             pos.y = GameManager.I.GroundHeight(pos);
-            var g = Instantiate(goblinPrefab, pos, Quaternion.LookRotation(-dir));
+            var to = c - pos; to.y = 0f;
+            var g = Instantiate(goblinPrefab, pos, Quaternion.LookRotation(to.normalized));
             g.Init(c, 1f, 0f, 1f);   // predkosc 0: stoi w miejscu i nie atakuje
             return g;
         }
 
         public Goblin Spawn(bool brute, float speedMul) => Spawn(brute ? EnemyKind.Brute : EnemyKind.Goblin, speedMul, 1f);
 
-        public Goblin Spawn(EnemyKind kind, float speedMul, float hpMul)
+        public Goblin Prefab(EnemyKind kind)
         {
-            Goblin prefab = kind switch
+            Goblin p = kind switch
             {
                 EnemyKind.Brute => brutePrefab,
-                EnemyKind.Bomber => bomberPrefab ? bomberPrefab : goblinPrefab,
-                EnemyKind.Boss => bossPrefab ? bossPrefab : brutePrefab,
+                EnemyKind.Bomber => bomberPrefab,
+                EnemyKind.Boss => bossPrefab,
+                EnemyKind.Runner => runnerPrefab,
+                EnemyKind.Shield => shieldPrefab,
+                EnemyKind.Shaman => shamanPrefab,
+                EnemyKind.Climber => climberPrefab,
+                EnemyKind.Archer => archerPrefab,
+                EnemyKind.BossShaman => bossShamanPrefab,
+                EnemyKind.BossTroll => bossTrollPrefab,
+                EnemyKind.BossKing => bossKingPrefab,
                 _ => goblinPrefab
             };
+            if (p) return p;
+            return WaveDefs.IsBoss(kind) ? (bossPrefab ? bossPrefab : brutePrefab) : goblinPrefab;
+        }
+
+        float StopFor(EnemyKind kind) => kind switch
+        {
+            EnemyKind.Bomber => 5.3f,                         // biegnie pod sam mur i wybucha
+            EnemyKind.Climber => 5.3f,                        // stawia drabine pod murem
+            EnemyKind.Shaman => 19f + Random.Range(0f, 3f),   // leczy z tylu
+            EnemyKind.Archer => 25f + Random.Range(0f, 4f),   // strzela z daleka
+            EnemyKind.Boss => stopRadius + 4f,
+            EnemyKind.BossShaman => 22f,
+            EnemyKind.BossTroll => 16f,
+            EnemyKind.BossKing => 14f,
+            _ => stopRadius + Random.Range(0f, 2.5f)
+        };
+
+        /// <summary>Nowy wrog z losowej aktywnej jaskini (boss zawsze z pierwszej, na wprost wiezy).</summary>
+        public Goblin Spawn(EnemyKind kind, float speedMul, float hpMul)
+        {
+            int open = Mathf.Max(1, Mathf.Min(OpenCount, GoblinPaths.Count));
+            int pi = ActivePaths.Count > 0 ? ActivePaths[Random.Range(0, ActivePaths.Count)] : Random.Range(0, open);
+            if (WaveDefs.IsBoss(kind)) pi = 0;
+            // wychodza z glebi jaskini: rozrzut tylko na szerokosc wylotu
+            float lateral = WaveDefs.IsBoss(kind) ? 0f : Random.Range(-1.3f, 1.3f);
+            return SpawnOnPath(kind, pi, 0f, lateral, speedMul, hpMul);
+        }
+
+        /// <summary>Wrog w punkcie sciezki 'path' (along = metry od jaskini), np. posilki przywolane przez bossa.</summary>
+        public Goblin SpawnOnPath(EnemyKind kind, int path, float along, float lateral, float speedMul, float hpMul)
+        {
+            var prefab = Prefab(kind);
             Vector3 c = towerCenter ? towerCenter.position : Vector3.zero;
-            int pi = ActivePaths.Count > 0 ? ActivePaths[Random.Range(0, ActivePaths.Count)] : Random.Range(0, pathAngles.Length);
-            float a = pathAngles[pi];
-            if (kind == EnemyKind.Boss) a = pathAngles[pathAngles.Length / 2];
-            Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-            // wychodza z jaskini: rozrzut tylko na szerokosc wylotu
-            Vector3 pos = c + dir * spawnRadius + Vector3.Cross(Vector3.up, dir) * Random.Range(-1.5f, 1.5f);
+            Vector3 dir = GoblinPaths.DirAt(path, along);
+            Vector3 pos = GoblinPaths.PointAt(path, along) + Vector3.Cross(Vector3.up, dir) * lateral;
             pos.y = GameManager.I.GroundHeight(pos);
-            var g = Instantiate(prefab, pos, Quaternion.LookRotation(-dir));
-            float stop = kind switch
-            {
-                EnemyKind.Bomber => 5.3f,                         // biegnie pod sam mur i wybucha
-                EnemyKind.Boss => stopRadius + 4f,
-                _ => stopRadius + Random.Range(0f, 2.5f)
-            };
-            g.Init(c, stop, speedMul, kind == EnemyKind.Boss ? 1f + (hpMul - 1f) * 0.6f : hpMul);
+            var g = Instantiate(prefab, pos, Quaternion.LookRotation(dir));
+            g.Init(c, StopFor(kind), speedMul, WaveDefs.IsBoss(kind) ? 1f + (hpMul - 1f) * 0.6f : hpMul, path, lateral);
             return g;
         }
     }

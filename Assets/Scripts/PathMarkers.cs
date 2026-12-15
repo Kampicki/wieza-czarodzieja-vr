@@ -5,9 +5,9 @@ namespace WizardTower
 {
     /// <summary>
     /// Pokazuje w swiecie, skad nadchodza gobliny (dziala tez w goglach VR):
-    /// - na koncu kazdej sciezki czerwony slup swiatla (oboz goblinow),
-    /// - po ziemi strzalki prowadzace do wiezy; na aktywnych sciezkach "plyna" w strone wiezy.
-    /// Tworzone w locie, wiec nie potrzeba nic ustawiac w scenie.
+    /// - przed wylotem kazdej otwartej jaskini czerwony slup swiatla,
+    /// - po ziemi strzalki wzdluz kretej sciezki do wiezy; na aktywnych sciezkach "plyna" w strone wiezy.
+    /// Sciezki zamknietych jaskin sa niewidoczne. Tworzone w locie, wiec nie trzeba nic ustawiac w scenie.
     /// </summary>
     public class PathMarkers : MonoBehaviour
     {
@@ -15,12 +15,12 @@ namespace WizardTower
 
         class PathVis
         {
-            public float angle;
+            public int index;
             public LineRenderer beam, beamCore;
             public Light light;
             public readonly List<LineRenderer> chevrons = new List<LineRenderer>();
             public readonly List<float> chevronDist = new List<float>();
-            public float active, flash;
+            public float active, flash, open;
         }
 
         readonly List<PathVis> paths = new List<PathVis>();
@@ -36,17 +36,15 @@ namespace WizardTower
             mat.mainTexture = StripTexture();
             if (mat.HasProperty("_BaseMap")) mat.SetTexture("_BaseMap", mat.mainTexture);
             if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Color.white);
-            Vector3 c = sp.towerCenter ? sp.towerCenter.position : Vector3.zero;
 
-            foreach (float a in sp.pathAngles)
+            for (int i = 0; i < GoblinPaths.Count; i++)
             {
-                var pv = new PathVis { angle = a };
-                Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-                Vector3 side = Vector3.Cross(Vector3.up, dir);
-                Vector3 camp = c + dir * (sp.spawnRadius - 7f);   // przed wylotem jaskini
+                var pv = new PathVis { index = i };
+                float len = GoblinPaths.Length(i);
+                Vector3 camp = GoblinPaths.PointAt(i, 10f);   // przed wylotem jaskini
                 camp.y = gm.GroundHeight(camp);
 
-                var root = new GameObject("Path_" + Mathf.RoundToInt(a)).transform;
+                var root = new GameObject("Path_" + i).transform;
                 root.SetParent(transform, false);
 
                 pv.beam = Line(root, "Beam", 2, 2.6f, LineAlignment.View);
@@ -66,18 +64,18 @@ namespace WizardTower
                 pv.light.intensity = 0f;
                 pv.light.shadows = LightShadows.None;
 
-                // strzalki "V" na ziemi, grot w strone wiezy
-                for (float r = sp.spawnRadius - 8.5f; r > sp.stopRadius + 3f; r -= 3.4f)
+                // strzalki "V" na ziemi wzdluz sciezki, grot w strone wiezy
+                for (float a = 12f; a < len - 8f; a += 3.4f)
                 {
-                    Vector3 tip = c + dir * (r - 0.9f);
-                    Vector3 l = c + dir * r + side * 0.95f, rr = c + dir * r - side * 0.95f;
+                    Vector3 c = GoblinPaths.PointAt(i, a), dir = GoblinPaths.DirAt(i, a);
+                    Vector3 side = Vector3.Cross(Vector3.up, dir);
                     var ch = Line(root, "Chevron", 3, 0.42f, LineAlignment.TransformZ);
                     ch.transform.rotation = Quaternion.LookRotation(Vector3.up, dir);
-                    ch.SetPosition(0, Ground(gm, l));
-                    ch.SetPosition(1, Ground(gm, tip));
-                    ch.SetPosition(2, Ground(gm, rr));
+                    ch.SetPosition(0, Ground(gm, c - dir * 0.45f + side * 0.95f));
+                    ch.SetPosition(1, Ground(gm, c + dir * 0.45f));
+                    ch.SetPosition(2, Ground(gm, c - dir * 0.45f - side * 0.95f));
                     pv.chevrons.Add(ch);
-                    pv.chevronDist.Add(r);
+                    pv.chevronDist.Add(len - a);
                 }
                 paths.Add(pv);
             }
@@ -122,7 +120,7 @@ namespace WizardTower
             return t;
         }
 
-        /// <summary>Ktore sciezki sa aktywne w tej fali (indeksy jak w WaveSpawner.pathAngles).</summary>
+        /// <summary>Ktore sciezki sa aktywne w tej fali (indeksy jak w GoblinPaths).</summary>
         public void SetActive(List<int> active)
         {
             for (int i = 0; i < paths.Count; i++)
@@ -133,11 +131,17 @@ namespace WizardTower
             }
         }
 
-        /// <summary>Samouczek: na chwile pokaz wszystkie sciezki.</summary>
+        /// <summary>Samouczek: na chwile pokaz wszystkie (otwarte) sciezki.</summary>
         public void ShowAll(float seconds)
         {
             showAll = seconds;
-            foreach (var p in paths) p.flash = 1f;
+            foreach (var p in paths) if (!Caves.I || Caves.I.IsOpen(p.index)) p.flash = 1f;
+        }
+
+        /// <summary>Rozblysk jednej sciezki (np. nowa jaskinia).</summary>
+        public void Flash(int i)
+        {
+            if (i >= 0 && i < paths.Count) paths[i].flash = 1.5f;
         }
 
         void Update()
@@ -150,23 +154,33 @@ namespace WizardTower
 
             foreach (var p in paths)
             {
+                bool isOpen = !Caves.I || Caves.I.IsOpen(p.index);
+                // sciezka nowej jaskini pojawia sie razem z udeptana ziemia
+                float reveal = IslandTerrain.I ? IslandTerrain.I.Reveal(p.index) : 1f;
+                p.open = Mathf.MoveTowards(p.open, isOpen ? 1f : 0f, Time.deltaTime * 0.8f);
+                float vis = p.open;
+                bool on = vis > 0.001f;
+                p.beam.enabled = p.beamCore.enabled = p.light.enabled = on;
+                foreach (var ch in p.chevrons) ch.enabled = on;
                 float act = playing ? Mathf.Max(p.active, showAll > 0f ? 1f : 0f) : 0f;
                 if (gm.InShop) act *= 0.3f;
                 p.flash = Mathf.MoveTowards(p.flash, 0f, Time.deltaTime * 0.35f);
-                float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3f + p.angle);
+                float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3f + p.index * 0.9f);
                 float baseA = playing ? 0.1f : 0.05f;
-                float beamA = baseA + act * (0.32f + 0.12f * pulse) + p.flash * 0.45f;
+                float beamA = (baseA + act * (0.32f + 0.12f * pulse) + p.flash * 0.45f) * vis;
                 SetCol(p.beam, Red, beamA, 0f);
                 SetCol(p.beamCore, new Color(1f, 0.55f, 0.35f), beamA * 1.3f, 0f);
-                p.light.intensity = (0.4f + act * (2.5f + pulse) + p.flash * 4f) * (playing ? 1f : 0.3f);
+                p.light.intensity = (0.4f + act * (2.5f + pulse) + p.flash * 4f) * vis * (playing ? 1f : 0.3f);
 
                 // strzalki: fala swiatla biegnaca w strone wiezy
+                float len = GoblinPaths.Length(p.index);
                 for (int i = 0; i < p.chevrons.Count; i++)
                 {
                     float d = p.chevronDist[i];
+                    float shown = (len - d) / len <= reveal ? 1f : 0f;
                     float wave = Mathf.Repeat(d * 0.09f + t * 0.9f, 1f);
                     float glow = Mathf.Pow(wave, 6f);
-                    float a = (playing ? 0.07f : 0.03f) + act * (0.18f + 0.62f * glow) + p.flash * 0.4f;
+                    float a = ((playing ? 0.07f : 0.03f) + act * (0.18f + 0.62f * glow) + p.flash * 0.4f) * vis * shown;
                     SetCol(p.chevrons[i], Red, a, a);
                 }
             }

@@ -124,8 +124,8 @@ namespace WizardTower
             var gm = GameManager.I;
             if (PathMarkers.I) PathMarkers.I.ShowAll(9f);
             Show(3, "Skąd idą gobliny",
-                "Z obozów przy " + K("czerwonych słupach") + ".\nŚwiecą ścieżki, którymi idzie fala.",
-                "Z obozów przy " + K("czerwonych słupach") + ".\nŚwiecą ścieżki, którymi idzie fala.");
+                "Z jaskini przy " + K("czerwonym słupie") + ".\nPo każdym bossie z ziemi wyłania się nowa.",
+                "Z jaskini przy " + K("czerwonym słupie") + ".\nPo każdym bossie z ziemi wyłania się nowa.");
         }
 
         public void Skip() => Finish(true);

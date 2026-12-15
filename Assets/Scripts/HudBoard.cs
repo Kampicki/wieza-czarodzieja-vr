@@ -37,7 +37,7 @@ namespace WizardTower
             if (!gm) return;
             if (!controlsBuilt && Platform.Ready && Platform.IsVR) BuildControlsCard();
 
-            if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave.ToString();
+            if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave + "/" + WaveDefs.Total;
             if (scoreText) scoreText.text = gm.Coins.ToString();
 
             // trafienie w wieze: liczby na tablicy na chwile czerwienieja
@@ -118,7 +118,7 @@ namespace WizardTower
         {
             var gm = GameManager.I;
             string unlocked = gm.NewHeroes.Count > 0 ? "   Nowa postać: " + gm.NewHeroes[0].name + "!" : "";
-            Sticky("Wieża padła", (record ? "Nowy rekord!   " : "") + "Przetrwane fale " + gm.WavesCleared + "   Monety " + gm.CoinsEarned + unlocked +
+            Sticky(gm.Won ? "Zwycięstwo!" : "Wieża padła", (gm.Won ? "Wszystkie " + WaveDefs.Total + " fal odparte!   " : "") + (record ? "Nowy rekord!   " : "") + "Przetrwane fale " + gm.WavesCleared + "   Monety " + gm.CoinsEarned + unlocked +
                                   "\nWybierz postać po lewej i dotknij kuli, aby zagrać jeszcze raz");
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
         }

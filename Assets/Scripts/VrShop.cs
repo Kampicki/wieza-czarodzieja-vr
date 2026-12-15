@@ -183,7 +183,7 @@ namespace WizardTower
                 }
                 else
                 {
-                    card = UpgradeCard.BuildRepair(canvas, null, Vector2.zero, CardW, GameManager.RepairPrice, gm.TowerHp / gm.MaxHp);
+                    card = UpgradeCard.BuildRepair(canvas, null, Vector2.zero, CardW, gm.RepairPrice, gm.TowerHp / gm.MaxHp);
                     b.onPress = gm.BuyRepair;
                 }
                 b.card = card;

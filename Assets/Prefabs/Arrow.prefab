@@ -266,6 +266,10 @@ MonoBehaviour:
   length: 0.78
   radius: 0.06
   gravityScale: 0.22
+  lateStart: 0.6
+  lateFull: 1.4
+  lateGravity: 3
+  lateDrag: 1.1
   life: 7
   trail: {fileID: 8212642737597530250}
   glow: {fileID: 2462676984497712129}

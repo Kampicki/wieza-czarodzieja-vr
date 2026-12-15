@@ -25,7 +25,6 @@ namespace WizardTower
 
         public Collider ground;
         public Layer[] layers;
-        public float[] pathAngles = { -50f, 0f, 50f };
         public Vector3[] avoid;
         public float avoidRadius = 8.5f;
         public int seed = 777;
@@ -78,8 +77,8 @@ namespace WizardTower
             {
                 float a = R(-180f, 180f);
                 float r = Mathf.Sqrt(R(layer.rMin * layer.rMin, layer.rMax * layer.rMax));
-                if (NearPath(a, r, layer.pathHalfWidth)) continue;
                 var p = Quaternion.Euler(0f, a, 0f) * Vector3.forward * r;
+                if (NearPath(p, r, layer.pathHalfWidth)) continue;
                 if (NearAvoid(p)) continue;
                 if (!ground.Raycast(new Ray(new Vector3(p.x, 80f, p.z), Vector3.down), out var hit, 200f)) continue;
                 if (hit.point.y < -0.25f || hit.normal.y < 0.8f) continue;
@@ -111,13 +110,9 @@ namespace WizardTower
             return placed;
         }
 
-        bool NearPath(float angle, float r, float halfWidth)
-        {
-            if (r > 60f) return false;
-            foreach (var p in pathAngles)
-                if (Mathf.Abs(Mathf.DeltaAngle(angle, p)) * Mathf.Deg2Rad * r < halfWidth) return true;
-            return false;
-        }
+        // wszystkie sciezki (tez tych jaskin, ktore wynurza sie pozniej) - zeby trawa nie wyrastala z udeptanej ziemi
+        static bool NearPath(Vector3 p, float r, float halfWidth) =>
+            r < GoblinPaths.CaveR + 4f && GoblinPaths.Distance(p) < halfWidth + GoblinPaths.HalfWidth * 0.5f;
 
         bool NearAvoid(Vector3 p)
         {

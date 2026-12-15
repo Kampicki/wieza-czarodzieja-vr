@@ -68,38 +68,46 @@ namespace WizardTower
             yield return Shot("samouczek_sciezki");
             gm.tutorial.Skip();
             yield return new WaitForSecondsRealtime(3.4f);   // fala 1 rusza, sciezki swieca
+
+            // po bossie z ziemi wynurza sie nowa jaskinia (tu: czwarta, z lewej flanki)
+            if (Caves.I)
+            {
+                Caves.I.SetOpenCount(3);
+                var emerge = StartCoroutine(Caves.I.OpenNext());
+                // kamera z boku przy wylocie (bez luku), napisy zostaja
+                pc.enabled = false;
+                if (pc.bowRoot) pc.bowRoot.gameObject.SetActive(false);
+                var cm = Camera.main.transform;
+                Vector3 mouth = GoblinPaths.CaveMouth(3), cd = GoblinPaths.CaveDir(3);
+                Vector3 eye3 = mouth - cd * 30f + Vector3.Cross(Vector3.up, cd) * 12f + Vector3.up * 8f;
+                eye3.y += gm.GroundHeight(eye3);
+                cm.SetPositionAndRotation(eye3, Quaternion.LookRotation(mouth + Vector3.up * 4f - eye3));
+                yield return new WaitForSeconds(2.2f);
+                yield return Shot("nowa_jaskinia");
+                pc.enabled = true;
+                if (pc.bowRoot) pc.bowRoot.gameObject.SetActive(true);
+                yield return emerge;
+                gm.Msg("", "", 0.01f);
+            }
             pc.SetView(-6f, 17f);
             gm.DamageTower(28f, Vector3.zero);
             gm.Up.Add(UpgradeType.Damage);
             gm.Up.Add(UpgradeType.Chain);
             gm.Up.Add(UpgradeType.Burn);
             // boss i bombowiec, zeby bylo ich widac na zrzucie
-            var boss = gm.spawner.Spawn(EnemyKind.Boss, 1f, 1f);
-            var bp = Quaternion.Euler(0f, 22f, 0f) * Vector3.forward * 34f;
-            bp.y = gm.GroundHeight(bp);
-            boss.transform.position = bp;
+            var boss = gm.spawner.SpawnOnPath(EnemyKind.Boss, 0, GoblinPaths.AlongAtRadius(0, 34f), 0f, 1f, 1f);
             gm.OnBossSpawned(boss);
-            var bomber = gm.spawner.Spawn(EnemyKind.Bomber, 1f, 1f);
-            var bbp = Quaternion.Euler(0f, -22f, 0f) * Vector3.forward * 20f;
-            bbp.y = gm.GroundHeight(bbp);
+            gm.Msg("", "", 0.01f);
+            gm.spawner.SpawnOnPath(EnemyKind.Bomber, 2, GoblinPaths.AlongAtRadius(2, 20f), 0.5f, 1f, 1f);
             // goblin z boku, poza kadrem - strzalka przy krawedzi ekranu
-            var side = gm.spawner.Spawn(EnemyKind.Brute, 1f, 1f);
-            var sdp = Quaternion.Euler(0f, -95f, 0f) * Vector3.forward * 24f;
-            sdp.y = gm.GroundHeight(sdp);
-            side.transform.position = sdp;
-            bomber.transform.position = bbp;
+            gm.spawner.SpawnOnPath(EnemyKind.Brute, 3, GoblinPaths.AlongAtRadius(3, 24f), 0f, 1f, 1f);
             // kilka goblinow blizej wiezy
             var gobs = new System.Collections.Generic.List<Goblin>();
-            float[] ang = { -50f, 0f, 0f, 50f, 0f };
+            int[] pth = { 1, 0, 0, 2, 0 };
             float[] rad = { 22f, 19f, 26f, 24f, 31f };
-            for (int k = 0; k < ang.Length; k++)
-            {
-                var g = gm.spawner.Spawn(k == 2, 1f);
-                var p = Quaternion.Euler(0f, ang[k], 0f) * Vector3.forward * rad[k];
-                p.y = gm.GroundHeight(p);
-                g.transform.position = p;
-                gobs.Add(g);
-            }
+            float[] lat = { 0f, -0.8f, 1f, 0f, 0.5f };
+            for (int k = 0; k < pth.Length; k++)
+                gobs.Add(gm.spawner.SpawnOnPath(k == 2 ? EnemyKind.Brute : EnemyKind.Goblin, pth[k], GoblinPaths.AlongAtRadius(pth[k], rad[k]), lat[k], 1f, 1f));
             yield return new WaitForSeconds(1.2f);
             var bow = pc.bow;
             var from = bow.rest.position;
@@ -156,8 +164,24 @@ namespace WizardTower
             yield return Shot("zamek");
             View(new Vector3(8f, 17f, -1f), new Vector3(-3f, 1f, -12f));
             yield return Shot("zamek_dziedziniec");
-            View(new Vector3(0f, 7f, 30f), new Vector3(0f, 3f, 50f));
+            View(new Vector3(0f, 8f, 38f), new Vector3(0f, 3f, 60f));
             yield return Shot("jaskinia");
+
+            // nowi wrogowie i bossowie w jednym kadrze (stoja w miejscu, wspinacz wchodzi na mur)
+            foreach (var g in gm.Goblins.ToArray()) if (g) g.Vanish();
+            (EnemyKind kind, float r, float lat)[] roster =
+            {
+                (EnemyKind.Runner, 13f, 1.4f), (EnemyKind.Shield, 15f, -1.2f), (EnemyKind.Archer, 17.5f, 1.6f), (EnemyKind.Shaman, 19.5f, -1.4f),
+                (EnemyKind.BossShaman, 25f, 2.6f), (EnemyKind.BossTroll, 27f, -3.2f), (EnemyKind.BossKing, 33f, 1f),
+            };
+            foreach (var e in roster)
+                gm.spawner.SpawnOnPath(e.kind, 0, GoblinPaths.AlongAtRadius(0, e.r), e.lat, 0f, 1f);
+            gm.spawner.SpawnOnPath(EnemyKind.Climber, 0, GoblinPaths.AlongAtRadius(0, 5.5f), 0.8f, 1f, 1f);
+            yield return new WaitForSeconds(2.6f);
+            View(new Vector3(7f, 5.5f, 7f), new Vector3(-1f, 2.5f, 20f));
+            yield return Shot("wrogowie");
+            View(new Vector3(4.5f, 3f, 15f), new Vector3(0.3f, 5f, 5f));
+            yield return Shot("wspinacz");
             var d = Quaternion.Euler(0f, 25f, 0f) * Vector3.forward;
             View(d * 20f + Vector3.up * 8f, d * 38f + Vector3.up * 1.5f);
             yield return Shot("oboz");
@@ -210,15 +234,13 @@ namespace WizardTower
             yield return new WaitForSecondsRealtime(3.5f);
 
             // gobliny na sciezkach, luk naciagniety
-            float[] ang = { -50f, 0f, 0f, 50f, 8f };
+            if (Caves.I) Caves.I.SetOpenCount(3);
+            int[] pth = { 1, 0, 0, 2, 0 };
             float[] rad = { 22f, 19f, 26f, 24f, 31f };
             Goblin aim = null;
-            for (int k = 0; k < ang.Length; k++)
+            for (int k = 0; k < pth.Length; k++)
             {
-                var g = gm.spawner.Spawn(k == 2, 1f);
-                var p = Quaternion.Euler(0f, ang[k], 0f) * Vector3.forward * rad[k];
-                p.y = gm.GroundHeight(p);
-                g.transform.position = p;
+                var g = gm.spawner.SpawnOnPath(k == 2 ? EnemyKind.Brute : EnemyKind.Goblin, pth[k], GoblinPaths.AlongAtRadius(pth[k], rad[k]), k == 4 ? 1.2f : 0f, 1f, 1f);
                 if (k == 1) aim = g;
             }
             Pose(6f, 0f);

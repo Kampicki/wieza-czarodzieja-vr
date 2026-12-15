@@ -7,6 +7,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: ArcherSkin
+    second: {fileID: 2100000, guid: 53b4273412d30384c93ffd3c25679bab, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Banner
     second: {fileID: 2100000, guid: bf7bc211d41937d409ed71b4b80bf156, type: 2}
   - first:
@@ -44,6 +49,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Cloth
     second: {fileID: 2100000, guid: baa697656c8e77b439ded15b517b497a, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ClothBlue
+    second: {fileID: 2100000, guid: 84501304cb9960a4dbbdb61d3d5bb482, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ClothPurple
+    second: {fileID: 2100000, guid: afa2e2068fef80d42bb621f4ec64b0e9, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -147,6 +162,11 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Magic
+    second: {fileID: 2100000, guid: 46ed69ab138679f43b9626c678444560, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Metal
     second: {fileID: 2100000, guid: a6e4ce5ba6921be41a597e5a48de497c, type: 2}
   - first:
@@ -192,8 +212,18 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: RunnerSkin
+    second: {fileID: 2100000, guid: 108319f5293b1c942a6dececbc8c07ec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Sand
     second: {fileID: 2100000, guid: 63b9a3a8753223c46b0b34e5b17962d2, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: ShamanSkin
+    second: {fileID: 2100000, guid: 6e590ec7c2f46db4c9ed772f9d929ed6, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
@@ -224,6 +254,16 @@ ModelImporter:
       assembly: UnityEngine.CoreModule
       name: Tent
     second: {fileID: 2100000, guid: 646dadd3763ede240827aa6ded7c35da, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TrollSkin
+    second: {fileID: 2100000, guid: 771e0eca237dd1c498648b19968a8633, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TrollSkinDark
+    second: {fileID: 2100000, guid: 5c4d140ad16076142839023962d007f5, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule

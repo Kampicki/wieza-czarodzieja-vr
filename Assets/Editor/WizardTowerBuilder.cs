@@ -55,11 +55,12 @@ public static class WizardTowerBuilder
         ("GrassBlade", "8DBF4A", 0, 0.08f, 0), ("FlowerYellow", "F5D33F", 0, 0.2f, 0), ("FlowerWhite", "F2EFE6", 0, 0.2f, 0),
         ("FlowerPink", "E26BA6", 0, 0.2f, 0), ("FlowerPurple", "9B6BE8", 0, 0.2f, 0), ("Berry", "C7243A", 0, 0.6f, 0),
         ("CaveDark", "0C0B10", 0, 0.02f, 0), ("RoofRed", "9A4630", 0, 0.2f, 0), ("Plaster", "E6D9BE", 0, 0.08f, 0),
+        ("RunnerSkin", "B8C93A", 0, 0.3f, 0), ("ArcherSkin", "5E9E52", 0, 0.3f, 0), ("ShamanSkin", "4FA88A", 0, 0.3f, 0),
+        ("ClothBlue", "2E4E8C", 0, 0.1f, 0), ("ClothPurple", "5B2E8C", 0, 0.1f, 0), ("Magic", "B45CFF", 0, 0.8f, 3f),
+        ("TrollSkin", "7F8A8C", 0, 0.12f, 0), ("TrollSkinDark", "4A5254", 0, 0.1f, 0),
     };
 
-    static readonly float[] PathAngles = { -50f, 0f, 50f };
     static readonly Vector3 PlayerPos = new Vector3(0f, 9.0f, 1.6f);
-    const float CaveR = 50f;                                       // wylot jaskini goblinow
     const float CastleX = 14f, CastleFront = -1.2f, CastleBack = -18f;   // mury zamku (wieza gracza w srodku frontu)
 
     // ------------------------------------------------------------------ entry points
@@ -368,6 +369,10 @@ public static class WizardTowerBuilder
         Fx["BarFill"] = Unlit("BarFill", Color.white);
         Fx["ManaFill"] = Unlit("ManaFill", new Color(0.35f, 0.65f, 1.8f));
         Fx["Water"] = Lit("Water", new Color(0.1f, 0.33f, 0.45f), 0f, 0.93f, 0f, Mats + "/FX");
+        var bubble = ParticleMat("Bubble", null, true);
+        bubble.SetColor("_BaseColor", new Color(1f, 0.78f, 0.3f, 0.22f));
+        EditorUtility.SetDirty(bubble);
+        Fx["Bubble"] = bubble;
 
         var sky = new Material(Shader.Find("Skybox/Procedural")) { name = "DuskSky" };
         sky.SetFloat("_SunDisk", 2f);
@@ -570,6 +575,69 @@ public static class WizardTowerBuilder
         return s;
     }
 
+    /// <summary>Szescian bez collidera (albo z BoxColliderem), pozycja i skala lokalne.</summary>
+    static GameObject Box(Transform parent, string name, Material mat, Vector3 local, Vector3 scale, bool collider)
+    {
+        var b = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        if (!collider) Object.DestroyImmediate(b.GetComponent<Collider>());
+        b.name = name;
+        b.transform.SetParent(parent, false);
+        b.transform.localPosition = local;
+        b.transform.localScale = scale;
+        b.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        return b;
+    }
+
+    /// <summary>Podmienia materialy palety na modelu (np. skora goblina na skore trolla).</summary>
+    static void Recolor(GameObject go, params (string from, string to)[] map)
+    {
+        foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+        {
+            var mats = r.sharedMaterials;
+            bool changed = false;
+            for (int i = 0; i < mats.Length; i++)
+                foreach (var (from, to) in map)
+                    if (mats[i] == Palette[from]) { mats[i] = Palette[to]; changed = true; break; }
+            if (changed) r.sharedMaterials = mats;
+        }
+    }
+
+    /// <summary>Kostur szamana z magiczna kula w prawej rece.</summary>
+    static void Staff(Transform goblin, Material orb, float size)
+    {
+        var arm = FindDeep(goblin, "ArmR");
+        var root = new GameObject("Staff").transform;
+        root.SetParent(goblin, false);
+        root.localPosition = new Vector3(0.42f, 0f, 0.1f);
+        root.localScale = Vector3.one * size;
+        Box(root, "Pole", Palette["WoodDark"], new Vector3(0f, 0.72f, 0f), new Vector3(0.05f, 1.44f, 0.05f), false);
+        var o = Sphere(root, "Orb", orb, 0.2f);
+        o.transform.localPosition = new Vector3(0f, 1.5f, 0f);
+        foreach (int s in new[] { -1, 1 })
+        {
+            var horn = Box(root, "Horn", Palette["Bone"], new Vector3(0.08f * s, 1.52f, 0f), new Vector3(0.03f, 0.18f, 0.03f), false);
+            horn.transform.localRotation = Quaternion.Euler(0f, 0f, -25f * s);
+        }
+        if (arm) root.SetParent(arm, true);
+    }
+
+    /// <summary>Wydluzony grot - pocisk lucznika (leci przez ThrownRock, obracany losowo, wiec wystarczy wrzeciono).</summary>
+    static Mesh ArrowBoltMesh()
+    {
+        var path = Mats + "/ArrowBolt.asset";
+        var m = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (m) return m;
+        var tmp = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+        var src = tmp.GetComponent<MeshFilter>().sharedMesh;
+        var v = src.vertices;
+        for (int i = 0; i < v.Length; i++) v[i] = new Vector3(v[i].x * 0.25f, v[i].y * 1.2f, v[i].z * 0.25f);
+        m = new Mesh { name = "ArrowBolt", vertices = v, triangles = src.triangles, normals = src.normals, uv = src.uv };
+        m.RecalculateBounds();
+        Object.DestroyImmediate(tmp);
+        AssetDatabase.CreateAsset(m, path);
+        return m;
+    }
+
     static T SavePrefab<T>(GameObject go, string name) where T : Component
     {
         var path = $"{Prefabs}/{name}.prefab";
@@ -592,6 +660,8 @@ public static class WizardTowerBuilder
     static Fireball fireballPrefab;
     static Arrow arrowPrefab;
     static Goblin goblinPrefab, brutePrefab, bomberPrefab, bossPrefab;
+    static Goblin runnerPrefab, shieldPrefab, shamanPrefab, climberPrefab, archerPrefab, bossShamanPrefab, bossTrollPrefab, bossKingPrefab;
+    static GameObject magicFxPrefab, caveDustPrefab;
 
     static void CreatePrefabs()
     {
@@ -711,6 +781,75 @@ public static class WizardTowerBuilder
                 col.color = Grad((0f, new Color(1, 1, 1, 1)), (1f, new Color(1, 0.3f, 0.1f, 0)));
             });
             emberPrefab = SavePrefab(root, "Embers");
+        }
+
+        // --- Magia szamana (leczenie, przywolanie, teleport): fioletowo-zielone iskry w gore
+        {
+            var root = new GameObject("MagicFx");
+            PS(root.transform, "Sparks", add, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 0.4f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.4f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 2.2f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(1.6f, 0.6f, 3f), new Color(0.6f, 2.6f, 1.2f));
+                m.gravityModifier = -0.35f;
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 45) });
+                var sh = ps.shape; sh.radius = 0.6f;
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+            });
+            PS(root.transform, "Ring", add, ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 0.2f;
+                m.startLifetime = 0.6f;
+                m.startSpeed = 0f;
+                m.startSize = 2.4f;
+                m.startColor = new Color(1.2f, 0.5f, 2.2f, 0.6f);
+                var e = ps.emission; e.rateOverTime = 0; e.SetBursts(new[] { new ParticleSystem.Burst(0f, 1) });
+                var sh = ps.shape; sh.enabled = false;
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0.3f, 1f, 1f, 1.6f));
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+            });
+            magicFxPrefab = SavePrefab(root, "MagicFx");
+        }
+
+        // --- Pyl i odlamki, gdy z ziemi wynurza sie jaskinia
+        {
+            var root = new GameObject("CaveDust");
+            PS(root.transform, "Dust", Fx["Smoke"], ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 4.2f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 4.5f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 5f);
+                m.startSize = new ParticleSystem.MinMaxCurve(4f, 9f);
+                m.startColor = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.52f, 0.42f, 0.9f), new Color(0.48f, 0.4f, 0.32f, 0.8f));
+                m.gravityModifier = -0.04f;
+                m.maxParticles = 300;
+                var e = ps.emission; e.rateOverTime = 70f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 7f;
+                sh.rotation = new Vector3(-90f, 0f, 0f);
+                var col = ps.colorOverLifetime; col.enabled = true;
+                col.color = Grad((0f, new Color(1, 1, 1, 0)), (0.15f, new Color(1, 1, 1, 1)), (1f, new Color(1, 1, 1, 0)));
+                var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1f, Curve(0f, 0.6f, 1f, 1.5f));
+            });
+            PS(root.transform, "Debris", Palette["Rock"], ps =>
+            {
+                var m = ps.main; m.loop = false; m.duration = 4f;
+                m.startLifetime = new ParticleSystem.MinMaxCurve(1f, 2f);
+                m.startSpeed = new ParticleSystem.MinMaxCurve(4f, 9f);
+                m.startSize = new ParticleSystem.MinMaxCurve(0.15f, 0.5f);
+                m.gravityModifier = 1.4f;
+                var e = ps.emission; e.rateOverTime = 18f;
+                var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Circle; sh.radius = 6f;
+                sh.rotation = new Vector3(-90f, 0f, 0f);
+                var r = ps.GetComponent<ParticleSystemRenderer>();
+                r.renderMode = ParticleSystemRenderMode.Mesh;
+                r.mesh = LoadModel("RockB").GetComponentInChildren<MeshFilter>().sharedMesh;
+                r.shadowCastingMode = ShadowCastingMode.On;
+            });
+            caveDustPrefab = SavePrefab(root, "CaveDust");
         }
 
         // --- Flame (pochodnie, ogniska)
@@ -881,12 +1020,12 @@ public static class WizardTowerBuilder
         });
         brutePrefab = MakeGoblin("GoblinBrute", "GoblinBrute", 1.95f, g =>
         {
-            g.maxHp = 7f; g.speed = 1.35f; g.damage = 6f; g.attackInterval = 1.9f; g.points = 50; g.isBrute = true;
+            g.maxHp = 7f; g.speed = 1.35f; g.damage = 6f; g.attackInterval = 1.9f; g.points = 50; g.isBrute = true; g.kind = EnemyKind.Brute;
         });
         // bombowiec: szybki goblin z bomba na plecach, wybucha pod murem
         bomberPrefab = MakeGoblin("Goblin", "GoblinBomber", 1.15f, g =>
         {
-            g.maxHp = 1f; g.speed = 4.2f; g.damage = 0f; g.attackInterval = 9f; g.points = 15; g.isBomber = true;
+            g.maxHp = 1f; g.speed = 4.2f; g.damage = 0f; g.attackInterval = 9f; g.points = 15; g.isBomber = true; g.kind = EnemyKind.Bomber;
             g.bombDamage = 12f; g.bombRadius = 3.6f;
             var bomb = Sphere(g.transform, "Bomb", Palette["Bomb"], 0.5f);
             bomb.transform.localPosition = new Vector3(0f, 0.92f, -0.32f);
@@ -905,6 +1044,120 @@ public static class WizardTowerBuilder
         {
             g.maxHp = 40f; g.speed = 1.0f; g.damage = 14f; g.attackInterval = 2.6f; g.points = 300; g.isBrute = true; g.isBoss = true;
             AddLight(g.transform, "Aura", new Color(1f, 0.25f, 0.15f), 2.5f, 6f, new Vector3(0f, 1.1f, 0.5f));
+            g.kind = EnemyKind.Boss; g.displayName = "Wódz Ogrów";
+        });
+
+        // zwiadowca: maly, zolty, czerwona opaska, biegnie zygzakiem
+        runnerPrefab = MakeGoblin("Goblin", "GoblinRunner", 1.1f, g =>
+        {
+            g.kind = EnemyKind.Runner;
+            g.maxHp = 1f; g.speed = 4.6f; g.damage = 1.5f; g.attackInterval = 1.1f; g.points = 12; g.weave = 1.1f;
+            Recolor(g.gameObject, ("GoblinSkin", "RunnerSkin"), ("Cloth", "ClothRed"));
+        });
+        // tarczownik: drewniana tarcza okuta metalem zaslania tulow (glowa wystaje)
+        shieldPrefab = MakeGoblin("Goblin", "GoblinShield", 1.35f, g =>
+        {
+            g.kind = EnemyKind.Shield;
+            g.maxHp = 3f; g.speed = 1.9f; g.damage = 2.5f; g.attackInterval = 1.5f; g.points = 25;
+            Recolor(g.gameObject, ("Cloth", "ClothBlue"), ("GoblinSkin", "GoblinSkinDark"));
+            var sh = Box(g.transform, "Shield", Palette["Wood"], new Vector3(0.02f, 0.5f, 0.36f), new Vector3(0.66f, 0.68f, 0.07f), true);
+            sh.AddComponent<ShieldBlock>();
+            foreach (float y in new[] { -0.36f, 0.36f })
+                Box(sh.transform, "Band", Palette["Metal"], new Vector3(0f, y, 0f), new Vector3(1.04f, 0.12f, 1.3f), false);
+            var bossKnob = Sphere(sh.transform, "Boss", Palette["Metal"], 1f);
+            bossKnob.transform.localPosition = new Vector3(0f, 0f, 0.6f);
+            bossKnob.transform.localScale = new Vector3(0.3f, 0.24f, 2.4f);
+        });
+        // szaman: fioletowa szata, kostur z magiczna kula; stoi z tylu i leczy
+        shamanPrefab = MakeGoblin("Goblin", "GoblinShaman", 1.3f, g =>
+        {
+            g.kind = EnemyKind.Shaman;
+            g.maxHp = 3f; g.speed = 1.7f; g.damage = 2f; g.attackInterval = 2.2f; g.points = 40;
+            g.healRadius = 9f; g.healAmount = 0.35f; g.healInterval = 3.5f; g.magicFx = magicFxPrefab;
+            g.rockMaterial = Palette["Magic"]; g.rockSize = 0.16f;
+            Recolor(g.gameObject, ("Cloth", "ClothPurple"));
+            Staff(g.transform, Palette["Magic"], 1f);
+            AddLight(g.transform, "StaffGlow", new Color(0.7f, 0.35f, 1f), 1.4f, 4f, new Vector3(0.42f, 1.45f, 0.1f));
+        });
+        // wspinacz: drabina na plecach, pod murem wchodzi po niej na wieze
+        climberPrefab = MakeGoblin("Goblin", "GoblinClimber", 1.25f, g =>
+        {
+            g.kind = EnemyKind.Climber;
+            g.maxHp = 2f; g.speed = 2.5f; g.damage = 9f; g.attackInterval = 9f; g.points = 30;
+            g.isClimber = true; g.climbTime = 6.5f;
+            Recolor(g.gameObject, ("Cloth", "Leather"));
+            var lad = new GameObject("Ladder").transform;
+            lad.SetParent(g.transform, false);
+            lad.localPosition = new Vector3(0f, 0.2f, -0.3f);
+            lad.localRotation = Quaternion.Euler(-12f, 0f, 0f);
+            foreach (float x in new[] { -0.22f, 0.22f }) Box(lad, "Rail", Palette["Wood"], new Vector3(x, 0.8f, 0f), new Vector3(0.06f, 1.7f, 0.06f), false);
+            for (float y = 0.15f; y < 1.6f; y += 0.3f) Box(lad, "Rung", Palette["Wood"], new Vector3(0f, y, 0f), new Vector3(0.44f, 0.04f, 0.05f), false);
+            g.ladder = lad;
+        });
+        // lucznik: ciemny kaptur, luk; zatrzymuje sie daleko i strzela plonacymi strzalami
+        archerPrefab = MakeGoblin("Goblin", "GoblinArcher", 1.25f, g =>
+        {
+            g.kind = EnemyKind.Archer;
+            g.maxHp = 2f; g.speed = 2.1f; g.damage = 2.5f; g.attackInterval = 2.4f; g.points = 30;
+            g.rockMesh = ArrowBoltMesh(); g.rockMaterial = Palette["Ember"]; g.rockSize = 0.5f;
+            Recolor(g.gameObject, ("Cloth", "GoblinSkinDark"), ("GoblinSkin", "ArcherSkin"));
+            var arm = FindDeep(g.transform, "ArmL");
+            var bow = Place("Bow", arm ? arm : g.transform, Vector3.zero, Quaternion.identity, Vector3.one * 0.75f);
+            bow.transform.localRotation = Quaternion.Euler(0f, 90f, 0f);
+            bow.transform.localPosition = arm ? new Vector3(0f, -0.35f, 0.12f) : new Vector3(-0.35f, 0.6f, 0.2f);
+            foreach (var c in bow.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+        });
+
+        // Arcyszaman: duzy szaman w purpurze; teleportuje sie do przodu i przywoluje zwiadowcow
+        bossShamanPrefab = MakeGoblin("Goblin", "BossShaman", 2.6f, g =>
+        {
+            g.kind = EnemyKind.BossShaman; g.displayName = "Arcyszaman"; g.isBoss = true;
+            g.maxHp = 45f; g.speed = 1.3f; g.damage = 10f; g.attackInterval = 2.2f; g.points = 400;
+            g.summonInterval = 9f; g.summonCount = 3; g.summonKind = EnemyKind.Runner; g.teleportInterval = 7f;
+            g.healRadius = 12f; g.healAmount = 0.2f; g.healInterval = 6f; g.magicFx = magicFxPrefab;
+            g.rockMaterial = Palette["Magic"]; g.rockSize = 0.45f;
+            Recolor(g.gameObject, ("Cloth", "ClothPurple"), ("GoblinSkin", "ShamanSkin"));
+            Staff(g.transform, Palette["Magic"], 1.15f);
+            AddLight(g.transform, "Aura", new Color(0.7f, 0.3f, 1f), 3f, 7f, new Vector3(0f, 1.1f, 0.5f));
+        });
+        // Kamienny Troll: szary olbrzym, kamienna skora (boli tylko w glowe), w szale rzuca glazami
+        bossTrollPrefab = MakeGoblin("GoblinBrute", "BossTroll", 3.9f, g =>
+        {
+            g.kind = EnemyKind.BossTroll; g.displayName = "Kamienny Troll"; g.isBoss = true; g.isBrute = true;
+            g.maxHp = 70f; g.speed = 0.9f; g.damage = 18f; g.attackInterval = 2.8f; g.points = 500;
+            g.bodyArmor = 0.4f; g.enrageAt = 0.4f; g.rockSize = 0.85f;
+            Recolor(g.gameObject, ("BruteSkin", "TrollSkin"), ("BruteSkinDark", "TrollSkinDark"), ("Cloth", "Leather"));
+            AddLight(g.transform, "Aura", new Color(0.5f, 0.75f, 1f), 2f, 6f, new Vector3(0f, 1.1f, 0.5f));
+        });
+        // Krol Goblinow: zlota korona, czerwona peleryna; przy 2/3 i 1/3 zycia tarcza i posilki
+        bossKingPrefab = MakeGoblin("GoblinBrute", "BossKing", 3.1f, g =>
+        {
+            g.kind = EnemyKind.BossKing; g.displayName = "Król Goblinów"; g.isBoss = true; g.isBrute = true;
+            g.maxHp = 110f; g.speed = 1.05f; g.damage = 16f; g.attackInterval = 2.2f; g.points = 1000;
+            g.kingPhases = true; g.summonInterval = 14f; g.summonCount = 2; g.summonKind = EnemyKind.Shield;
+            Recolor(g.gameObject, ("BruteSkin", "GoblinSkin"), ("BruteSkinDark", "GoblinSkinDark"), ("Cloth", "ClothRed"));
+            var head = FindDeep(g.transform, "Head");
+            var crownRoot = head ? head : g.transform;
+            var crown = new GameObject("Crown").transform;
+            crown.SetParent(crownRoot, false);
+            crown.position = g.transform.position + Vector3.up * 1.32f * g.transform.lossyScale.y;
+            crown.localScale = Vector3.one / Mathf.Max(0.01f, crownRoot.lossyScale.x) * g.transform.lossyScale.x;
+            Box(crown, "Band", Palette["Gold"], Vector3.zero, new Vector3(0.36f, 0.08f, 0.36f), false);
+            for (int i = 0; i < 5; i++)
+            {
+                float a = i * 72f * Mathf.Deg2Rad;
+                var spike = Box(crown, "Spike", Palette["Gold"], new Vector3(Mathf.Sin(a) * 0.15f, 0.08f, Mathf.Cos(a) * 0.15f), new Vector3(0.05f, 0.12f, 0.05f), false);
+                spike.transform.localRotation = Quaternion.Euler(0f, i * 72f, 45f);
+                var gem = Sphere(crown, "Gem", Palette[i % 2 == 0 ? "PotionRed" : "PotionBlue"], 0.045f);
+                gem.transform.localPosition = new Vector3(Mathf.Sin(a) * 0.185f, 0.01f, Mathf.Cos(a) * 0.185f);
+            }
+            var cape = Box(g.transform, "Cape", Palette["ClothRed"], new Vector3(0f, 0.62f, -0.3f), new Vector3(0.62f, 0.72f, 0.04f), false);
+            cape.transform.localRotation = Quaternion.Euler(10f, 0f, 0f);
+            var bubble = Sphere(g.transform, "Bubble", Fx["Bubble"], 1.9f);
+            bubble.transform.localPosition = new Vector3(0f, 0.7f, 0f);
+            bubble.SetActive(false);
+            g.bubble = bubble;
+            AddLight(g.transform, "Aura", new Color(1f, 0.8f, 0.3f), 2.5f, 7f, new Vector3(0f, 1.1f, 0.5f));
         });
 
         AssetDatabase.SaveAssets();
@@ -992,10 +1245,13 @@ public static class WizardTowerBuilder
 
         // --- teren
         var env = new GameObject("Environment").transform;
-        var island = Place("Island", env, Vector3.zero, Quaternion.identity);
-        var mc = island.AddComponent<MeshCollider>();
-        mc.sharedMesh = island.GetComponentInChildren<MeshFilter>().sharedMesh;
-        islandCol = mc;
+        // teren generowany w kodzie (IslandTerrain): laka, wzgorza za jaskiniami, klif; krete sciezki z GoblinPaths
+        var island = new GameObject("Island", typeof(MeshFilter), typeof(MeshRenderer), typeof(MeshCollider));
+        island.transform.SetParent(env, false);
+        var terrain = island.AddComponent<IslandTerrain>();
+        terrain.materials = new[] { Palette["Grass"], Palette["GrassDark"], Palette["Dirt"], Palette["Sand"], Palette["Rock"] };
+        terrain.Build();
+        islandCol = island.GetComponent<MeshCollider>();
         Physics.SyncTransforms();
 
         var tower = Place("Tower", env, Vector3.zero, Quaternion.identity);
@@ -1033,27 +1289,54 @@ public static class WizardTowerBuilder
         var campCenters = new List<Vector3>();
         var torches = new GameObject("Torches").transform;
         torches.SetParent(env, false);
-        for (int i = 0; i + 1 < PathAngles.Length; i++)
+        // obozy oblezenia miedzy sciezkami - tam, gdzie najdalej od wszystkich sciezek
+        foreach (float a in new[] { -23f, 23f, -64f, 80f })
         {
-            float a = (PathAngles[i] + PathAngles[i + 1]) * 0.5f;
-            SiegeCamp(camps, a, 38f, R);
-            campCenters.Add(Dir(a) * 38f);
-            campCenters.Add(Dir(a) * 31f);
+            float bestR = 0f, bestD = 0f;
+            for (float r = 36f; r <= 50f; r += 1f)
+            {
+                var c = Dir(a) * r;
+                float d = Mathf.Min(GoblinPaths.Distance(c), GoblinPaths.Distance(c - Dir(a) * 8f));
+                if (d > bestD) { bestD = d; bestR = r; }
+            }
+            if (bestD < 10f) continue;
+            SiegeCamp(camps, a, bestR, R);
+            campCenters.Add(Dir(a) * bestR);
+            campCenters.Add(Dir(a) * (bestR - 7f));
         }
-        foreach (var pa in PathAngles)
-        {
-            var d = Dir(pa);
-            var right = Vector3.Cross(Vector3.up, d);
-            Cave(camps, pa);
-            campCenters.Add(d * (CaveR + 3f));
 
-            foreach (var r in new[] { 16f, 30f })
+        // jaskinie: zamkniete chowaja sie pod ziemie, po bossie wynurzaja sie (CaveGate); pochodnie wzdluz sciezki
+        var cavesGo = new GameObject("Caves");
+        cavesGo.transform.SetParent(env, false);
+        var caves = cavesGo.AddComponent<Caves>();
+        caves.gates = new CaveGate[GoblinPaths.Count];
+        for (int i = 0; i < GoblinPaths.Count; i++)
+        {
+            var gate = new GameObject("Cave_" + i).AddComponent<CaveGate>();
+            gate.transform.SetParent(cavesGo.transform, false);
+            gate.index = i;
+            gate.dustPrefab = caveDustPrefab;
+            gate.rock = new GameObject("Rock").transform;
+            gate.rock.SetParent(gate.transform, false);
+            gate.decor = new GameObject("PathTorches").transform;
+            gate.decor.SetParent(gate.transform, false);
+            Cave(gate.rock, i);
+            campCenters.Add(GoblinPaths.CaveMouth(i) + GoblinPaths.CaveDir(i) * 3f);
+
+            float len = GoblinPaths.Length(i);
+            foreach (float fromTower in new[] { 15f, 30f, 45f })
             foreach (var s in new[] { -1f, 1f })
             {
-                var p = d * r + right * s * 2.9f;
+                float along = len - fromTower;
+                var dir = GoblinPaths.DirAt(i, along);
+                var p = GoblinPaths.PointAt(i, along) + Vector3.Cross(Vector3.up, dir) * s * 2.9f;
                 p.y = Ground(p);
-                Torch(torches, p, r < 20f);
+                var holder = new GameObject("Torch").transform;
+                holder.SetParent(gate.decor, false);
+                holder.position = p;
+                Torch(holder, p, fromTower < 20f);
             }
+            caves.gates[i] = gate;
         }
         // pochodnie przy bramie i na blankach
         foreach (var s in new[] { -1f, 1f })
@@ -1106,7 +1389,6 @@ public static class WizardTowerBuilder
         var vg = veg.gameObject.AddComponent<Vegetation>();
         vg.enabled = false;
         vg.ground = islandCol;
-        vg.pathAngles = PathAngles;
         vg.avoid = avoid.ToArray();
         Vegetation.Layer L(string m, int n, float r0, float r1, float path, float s0, float s1, bool sh) => new Vegetation.Layer
             { model = LoadModel(m), count = n, rMin = r0, rMax = r1, pathHalfWidth = path, scaleMin = s0, scaleMax = s1, castShadows = sh };
@@ -1239,9 +1521,15 @@ public static class WizardTowerBuilder
         spawner.brutePrefab = brutePrefab;
         spawner.bomberPrefab = bomberPrefab;
         spawner.bossPrefab = bossPrefab;
+        spawner.runnerPrefab = runnerPrefab;
+        spawner.shieldPrefab = shieldPrefab;
+        spawner.shamanPrefab = shamanPrefab;
+        spawner.climberPrefab = climberPrefab;
+        spawner.archerPrefab = archerPrefab;
+        spawner.bossShamanPrefab = bossShamanPrefab;
+        spawner.bossTrollPrefab = bossTrollPrefab;
+        spawner.bossKingPrefab = bossKingPrefab;
         spawner.towerCenter = tower.transform;
-        spawner.pathAngles = PathAngles;
-        spawner.spawnRadius = CaveR + 3f;   // gobliny wychodza z glebi jaskini
         var gm = gmGo.AddComponent<GameManager>();
         gm.spawner = spawner;
         gm.hud = hud;
@@ -1381,11 +1669,11 @@ public static class WizardTowerBuilder
     }
 
     /// <summary>Wejscie do jaskini goblinow na koncu sciezki + pochodnie i sztandary.</summary>
-    static void Cave(Transform parent, float angle)
+    static void Cave(Transform parent, int path)
     {
-        var d = Dir(angle);
+        var d = GoblinPaths.CaveDir(path);
         var side = Vector3.Cross(Vector3.up, d);
-        var mouth = d * CaveR;
+        var mouth = GoblinPaths.CaveMouth(path);
         mouth.y = Ground(mouth);
         var face = Quaternion.LookRotation(-d);
         Solid(Place("Cave", parent, mouth, face));
@@ -1432,16 +1720,9 @@ public static class WizardTowerBuilder
         Place("Crates", parent, G(c + side * 2.6f - d * 2.2f), Quaternion.Euler(0f, R(0f, 360f), 0f));
     }
 
-    static bool NearPath(float angle, float r, float halfWidth)
-    {
-        if (r > 60f) return false;
-        foreach (var p in PathAngles)
-        {
-            float d = Mathf.Abs(Mathf.DeltaAngle(angle, p)) * Mathf.Deg2Rad * r;
-            if (d < halfWidth) return true;
-        }
-        return false;
-    }
+    // wszystkie sciezki, tez tych jaskin, ktore wynurza sie pozniej
+    static bool NearPath(float angle, float r, float halfWidth) =>
+        r < GoblinPaths.CaveR + 4f && GoblinPaths.Distance(Dir(angle) * r) < halfWidth + GoblinPaths.HalfWidth * 0.5f;
 
     static void Torch(Transform parent, Vector3 pos, bool withLight)
     {
@@ -1657,13 +1938,14 @@ public static class WizardTowerBuilder
         var col = island ? island.GetComponent<Collider>() : null;
         islandCol = col;
         var rnd = new Random(5);
-        foreach (var pa in PathAngles)
+        for (int pi = 0; pi < GoblinPaths.Count; pi++)
         {
+            float pa = pi;
             for (int i = 0; i < 4; i++)
             {
-                float r = 9f + i * 5.5f + (float)rnd.NextDouble() * 3f;
-                var d = Dir(pa + (float)rnd.NextDouble() * 6f - 3f);
-                var p = d * r + Vector3.Cross(Vector3.up, d) * ((float)rnd.NextDouble() * 2f - 1f);
+                float along = GoblinPaths.Length(pi) - (9f + i * 5.5f + (float)rnd.NextDouble() * 3f);
+                var d = -GoblinPaths.DirAt(pi, along);
+                var p = GoblinPaths.PointAt(pi, along) + Vector3.Cross(Vector3.up, d) * ((float)rnd.NextDouble() * 2f - 1f);
                 p.y = Ground(p);
                 var g = (GameObject)PrefabUtility.InstantiatePrefab(i == 2 && pa == 0f ? brute : gob);
                 g.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-d));
