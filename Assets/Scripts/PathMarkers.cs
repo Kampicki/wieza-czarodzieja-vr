@@ -43,7 +43,7 @@ namespace WizardTower
                 var pv = new PathVis { angle = a };
                 Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
                 Vector3 side = Vector3.Cross(Vector3.up, dir);
-                Vector3 camp = c + dir * (sp.spawnRadius + 1.5f);
+                Vector3 camp = c + dir * (sp.spawnRadius - 7f);   // przed wylotem jaskini
                 camp.y = gm.GroundHeight(camp);
 
                 var root = new GameObject("Path_" + Mathf.RoundToInt(a)).transform;
@@ -67,7 +67,7 @@ namespace WizardTower
                 pv.light.shadows = LightShadows.None;
 
                 // strzalki "V" na ziemi, grot w strone wiezy
-                for (float r = sp.spawnRadius - 4f; r > sp.stopRadius + 3f; r -= 3.4f)
+                for (float r = sp.spawnRadius - 8.5f; r > sp.stopRadius + 3f; r -= 3.4f)
                 {
                     Vector3 tip = c + dir * (r - 0.9f);
                     Vector3 l = c + dir * r + side * 0.95f, rr = c + dir * r - side * 0.95f;

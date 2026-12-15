@@ -54,10 +54,13 @@ public static class WizardTowerBuilder
         ("Banner", "8C1F2E", 0, 0.1f, 0), ("Ember", "FF5A14", 0, 0.5f, 3f), ("Bomb", "25222B", 0.55f, 0.55f, 0),
         ("GrassBlade", "8DBF4A", 0, 0.08f, 0), ("FlowerYellow", "F5D33F", 0, 0.2f, 0), ("FlowerWhite", "F2EFE6", 0, 0.2f, 0),
         ("FlowerPink", "E26BA6", 0, 0.2f, 0), ("FlowerPurple", "9B6BE8", 0, 0.2f, 0), ("Berry", "C7243A", 0, 0.6f, 0),
+        ("CaveDark", "0C0B10", 0, 0.02f, 0), ("RoofRed", "9A4630", 0, 0.2f, 0), ("Plaster", "E6D9BE", 0, 0.08f, 0),
     };
 
     static readonly float[] PathAngles = { -50f, 0f, 50f };
     static readonly Vector3 PlayerPos = new Vector3(0f, 9.0f, 1.6f);
+    const float CaveR = 50f;                                       // wylot jaskini goblinow
+    const float CastleX = 14f, CastleFront = -1.2f, CastleBack = -18f;   // mury zamku (wieza gracza w srodku frontu)
 
     // ------------------------------------------------------------------ entry points
     [MenuItem("Wieża/Zbuduj wszystko")]
@@ -396,8 +399,8 @@ public static class WizardTowerBuilder
             imp.importCameras = false;
             imp.importLights = false;
             imp.importBlendShapes = false;
-            // roslinnosc jest laczona w runtime (Vegetation) - potrzebny odczyt siatki
-            imp.isReadable = new[] { "GrassTuft", "FlowersA", "FlowersB", "Bush" }.Contains(Path.GetFileNameWithoutExtension(path));
+            // roslinnosc jest laczona w runtime (Vegetation), mur ma skalowany MeshCollider - potrzebny odczyt siatki
+            imp.isReadable = new[] { "GrassTuft", "FlowersA", "FlowersB", "Bush", "CastleWall", "Cave" }.Contains(Path.GetFileNameWithoutExtension(path));
             imp.materialImportMode = ModelImporterMaterialImportMode.ImportViaMaterialDescription;
             foreach (var kv in Palette)
                 imp.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), kv.Key), kv.Value);
@@ -1019,31 +1022,30 @@ public static class WizardTowerBuilder
                 Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(w, R(35f, 80f), w * R(0.8f, 1.2f)));
         }
 
-        // --- obozy goblinow + pochodnie wzdluz sciezek
-        var camps = new GameObject("GoblinCamps").transform;
+        // --- zamek: gracz stoi na wiezy bramnej, za nia mury, baszty, donzon i dziedziniec
+        var castle = new GameObject("Castle").transform;
+        castle.SetParent(env, false);
+        BuildCastle(castle, R);
+
+        // --- jaskinie goblinow na koncach sciezek, obozy oblezenia miedzy sciezkami, pochodnie
+        var camps = new GameObject("GoblinLairs").transform;
         camps.SetParent(env, false);
         var campCenters = new List<Vector3>();
         var torches = new GameObject("Torches").transform;
         torches.SetParent(env, false);
+        for (int i = 0; i + 1 < PathAngles.Length; i++)
+        {
+            float a = (PathAngles[i] + PathAngles[i + 1]) * 0.5f;
+            SiegeCamp(camps, a, 38f, R);
+            campCenters.Add(Dir(a) * 38f);
+            campCenters.Add(Dir(a) * 31f);
+        }
         foreach (var pa in PathAngles)
         {
             var d = Dir(pa);
             var right = Vector3.Cross(Vector3.up, d);
-            var c = d * 55f;
-            campCenters.Add(c);
-            foreach (var s in new[] { -1f, 1f })
-            {
-                var tp = c + right * s * R(5.5f, 7f) + d * R(0f, 3f);
-                tp.y = Ground(tp);
-                Place("Tent", camps, tp, Quaternion.LookRotation(-d) * Quaternion.Euler(0, R(-25f, 25f), 0));
-            }
-            var cf = c - d * 1.5f;
-            cf.y = Ground(cf);
-            Place("Campfire", camps, cf, Quaternion.Euler(0, R(0, 360), 0));
-            var fire = (GameObject)PrefabUtility.InstantiatePrefab(flamePrefab, camps);
-            fire.transform.position = cf + Vector3.up * 0.1f;
-            fire.transform.localScale = Vector3.one * 2.2f;
-            fire.GetComponentInChildren<Light>().range = 14f;
+            Cave(camps, pa);
+            campCenters.Add(d * (CaveR + 3f));
 
             foreach (var r in new[] { 16f, 30f })
             foreach (var s in new[] { -1f, 1f })
@@ -1069,7 +1071,7 @@ public static class WizardTowerBuilder
         {
             float a = R(-180f, 180f);
             float r = R(13f, 74f);
-            if (NearPath(a, r, 5f) || campCenters.Any(cc => (Dir(a) * r - cc).magnitude < 10f)) continue;
+            if (NearPath(a, r, 5f) || InCastle(Dir(a) * r, 4f) || campCenters.Any(cc => (Dir(a) * r - cc).magnitude < 11f)) continue;
             var p = Dir(a) * r;
             p.y = Ground(p, out var n);
             if (p.y < -0.3f || n.y < 0.75f) continue;
@@ -1087,6 +1089,7 @@ public static class WizardTowerBuilder
             float r = R(9f, 78f);
             if (NearPath(a, r, 3f)) continue;
             var p = Dir(a) * r;
+            if (InCastle(p, 3f) || campCenters.Any(cc => (p - cc).magnitude < 9f)) continue;
             p.y = Ground(p);
             if (p.y < -2f) continue;
             float sc = R(0.4f, 1.6f);
@@ -1238,6 +1241,7 @@ public static class WizardTowerBuilder
         spawner.bossPrefab = bossPrefab;
         spawner.towerCenter = tower.transform;
         spawner.pathAngles = PathAngles;
+        spawner.spawnRadius = CaveR + 3f;   // gobliny wychodza z glebi jaskini
         var gm = gmGo.AddComponent<GameManager>();
         gm.spawner = spawner;
         gm.hud = hud;
@@ -1319,6 +1323,113 @@ public static class WizardTowerBuilder
                 Debug.Log("[Builder] Material sampla -> URP: " + m.name + " (" + sn + ")");
             }
         }
+    }
+
+    static bool InCastle(Vector3 p, float margin) =>
+        p.x > -CastleX - margin && p.x < CastleX + margin &&
+        p.z > CastleBack - 2.5f - margin && p.z < CastleFront + margin;
+
+    /// <summary>Statyczna bryla: collider z siatki (strzaly sie wbijaja) + batching.</summary>
+    static GameObject Solid(GameObject go)
+    {
+        foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
+            mf.gameObject.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+        foreach (var t in go.GetComponentsInChildren<Transform>())
+            GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic);
+        return go;
+    }
+
+    /// <summary>Mur z odcinkow 6 m od a do b; blanki na zewnatrz (od srodka zamku).</summary>
+    static void Wall(Transform parent, Vector3 a, Vector3 b, Vector3 center)
+    {
+        var d = b - a;
+        float len = d.magnitude;
+        d /= len;
+        var n = Vector3.Cross(Vector3.up, d);
+        if (Vector3.Dot(n, (a + b) * 0.5f - center) < 0f) n = -n;
+        int k = Mathf.Max(1, Mathf.RoundToInt(len / 6f));
+        float seg = len / k;
+        var rot = Quaternion.LookRotation(n);
+        for (int i = 0; i < k; i++)
+        {
+            var p = a + d * (seg * (i + 0.5f));
+            p.y = 0f;
+            Solid(Place("CastleWall", parent, p, rot, new Vector3(seg / 6f, 1f, 1f)));
+        }
+    }
+
+    static void BuildCastle(Transform parent, Func<float, float, float> R)
+    {
+        float x = CastleX, zf = CastleFront, zb = CastleBack;
+        var center = new Vector3(0f, 0f, (zf + zb) * 0.5f);
+        Wall(parent, new Vector3(-2.7f, 0f, zf), new Vector3(-x, 0f, zf), center);   // od wiezy gracza w bok
+        Wall(parent, new Vector3(2.7f, 0f, zf), new Vector3(x, 0f, zf), center);
+        Wall(parent, new Vector3(-x, 0f, zf), new Vector3(-x, 0f, zb), center);       // boki
+        Wall(parent, new Vector3(x, 0f, zf), new Vector3(x, 0f, zb), center);
+        Wall(parent, new Vector3(-x, 0f, zb), new Vector3(-4f, 0f, zb), center);       // tyl do donzonu
+        Wall(parent, new Vector3(x, 0f, zb), new Vector3(4f, 0f, zb), center);
+        foreach (var p in new[] { new Vector3(-x, 0f, zf), new Vector3(x, 0f, zf), new Vector3(-x, 0f, zb), new Vector3(x, 0f, zb) })
+            Solid(Place("CastleTower", parent, p, Quaternion.Euler(0f, R(0f, 360f), 0f)));
+        Solid(Place("Keep", parent, new Vector3(0f, 0f, zb - 1f), Quaternion.identity));
+        Solid(Place("House", parent, new Vector3(-x + 3.4f, 0f, -7.5f), Quaternion.LookRotation(Vector3.right)));
+        Solid(Place("House", parent, new Vector3(x - 3.4f, 0f, -10.5f), Quaternion.LookRotation(Vector3.left)));
+        Solid(Place("House", parent, new Vector3(-8.6f, 0f, zb + 3.2f), Quaternion.identity));
+        foreach (var p in new[] { new Vector3(-9.6f, 0f, -4.3f), new Vector3(9.8f, 0f, -14.2f), new Vector3(3.4f, 0f, zb + 3.6f) })
+            Place("Crates", parent, p, Quaternion.Euler(0f, R(0f, 360f), 0f));
+        foreach (var s in new[] { -1f, 1f })
+            Torch(parent, new Vector3(s * 2.1f, 0f, zb + 2.6f), false);   // przy bramie donzonu
+    }
+
+    /// <summary>Wejscie do jaskini goblinow na koncu sciezki + pochodnie i sztandary.</summary>
+    static void Cave(Transform parent, float angle)
+    {
+        var d = Dir(angle);
+        var side = Vector3.Cross(Vector3.up, d);
+        var mouth = d * CaveR;
+        mouth.y = Ground(mouth);
+        var face = Quaternion.LookRotation(-d);
+        Solid(Place("Cave", parent, mouth, face));
+        foreach (var s in new[] { -1f, 1f })
+        {
+            var tp = mouth - d * 3.2f + side * s * 2.9f;
+            tp.y = Ground(tp);
+            Torch(parent, tp, false);
+            var bp = mouth - d * 4.2f + side * s * 5.4f;
+            bp.y = Ground(bp);
+            Place("WarBanner", parent, bp, face * Quaternion.Euler(0f, -s * 15f, 0f));
+        }
+    }
+
+    /// <summary>Oboz oblezniczy goblinow: ognisko, namioty, katapulta, palisada, sztandary.</summary>
+    static void SiegeCamp(Transform parent, float angle, float r, Func<float, float, float> R)
+    {
+        var d = Dir(angle);
+        var side = Vector3.Cross(Vector3.up, d);
+        var c = d * r;
+        var face = Quaternion.LookRotation(-d);
+        Vector3 G(Vector3 p) { p.y = Ground(p); return p; }
+
+        var cf = G(c);
+        Place("Campfire", parent, cf, Quaternion.Euler(0f, R(0f, 360f), 0f));
+        var fire = (GameObject)PrefabUtility.InstantiatePrefab(flamePrefab, parent);
+        fire.transform.position = cf + Vector3.up * 0.1f;
+        fire.transform.localScale = Vector3.one * 2.2f;
+        fire.GetComponentInChildren<Light>().range = 14f;
+
+        foreach (var off in new[] { d * 4.6f, side * 4.8f + d * 1.4f, -side * 4.8f + d * 1.4f })
+        {
+            var tp = G(c + off);
+            var toFire = c - tp;
+            toFire.y = 0f;
+            Place("Tent", parent, tp, Quaternion.LookRotation(toFire) * Quaternion.Euler(0f, R(-12f, 12f), 0f));
+        }
+        Place("Catapult", parent, G(c - d * 5.2f), face * Quaternion.Euler(0f, R(-8f, 8f), 0f));
+        foreach (var s in new[] { -1f, 1f })
+        {
+            Place("Palisade", parent, G(c - d * 8.2f + side * s * 5.3f) + Vector3.down * 0.15f, face * Quaternion.Euler(0f, -s * 16f, 0f));
+            Place("WarBanner", parent, G(c - d * 6.8f + side * s * 9.4f), face * Quaternion.Euler(0f, s * 10f, 0f));
+        }
+        Place("Crates", parent, G(c + side * 2.6f - d * 2.2f), Quaternion.Euler(0f, R(0f, 360f), 0f));
     }
 
     static bool NearPath(float angle, float r, float halfWidth)

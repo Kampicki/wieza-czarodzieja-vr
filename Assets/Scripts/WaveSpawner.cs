@@ -13,7 +13,7 @@ namespace WizardTower
         public Goblin bomberPrefab;
         public Goblin bossPrefab;
         public Transform towerCenter;
-        public float spawnRadius = 47f;
+        public float spawnRadius = 53f;    // 3 m w glebi jaskini (wylot na 50 m)
         public float stopRadius = 10.0f;   // gobliny rzucaja kamieniami z dystansu - widac je zza blanek
         public float[] pathAngles = { -50f, 0f, 50f };
 
@@ -157,10 +157,11 @@ namespace WizardTower
             };
             Vector3 c = towerCenter ? towerCenter.position : Vector3.zero;
             int pi = ActivePaths.Count > 0 ? ActivePaths[Random.Range(0, ActivePaths.Count)] : Random.Range(0, pathAngles.Length);
-            float a = pathAngles[pi] + Random.Range(-3f, 3f);
+            float a = pathAngles[pi];
             if (kind == EnemyKind.Boss) a = pathAngles[pathAngles.Length / 2];
             Vector3 dir = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
-            Vector3 pos = c + dir * spawnRadius + Vector3.Cross(Vector3.up, dir) * Random.Range(-1.6f, 1.6f);
+            // wychodza z jaskini: rozrzut tylko na szerokosc wylotu
+            Vector3 pos = c + dir * spawnRadius + Vector3.Cross(Vector3.up, dir) * Random.Range(-1.5f, 1.5f);
             pos.y = GameManager.I.GroundHeight(pos);
             var g = Instantiate(prefab, pos, Quaternion.LookRotation(-dir));
             float stop = kind switch

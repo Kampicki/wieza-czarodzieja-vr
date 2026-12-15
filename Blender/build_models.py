@@ -63,6 +63,9 @@ PALETTE = {
     "FlowerPink": ("E26BA6", 0, 0.8, 0),
     "FlowerPurple": ("9B6BE8", 0, 0.8, 0),
     "Berry": ("C7243A", 0, 0.5, 0),
+    "CaveDark": ("0C0B10", 0, 0.95, 0),
+    "RoofRed": ("9A4630", 0, 0.8, 0),
+    "Plaster": ("E6D9BE", 0, 0.9, 0),
 }
 MAT = {}
 
@@ -144,6 +147,35 @@ class MB:
     def sphere(self, mat, loc, radius, u=10, v=6, rot=(0, 0, 0), scale=(1, 1, 1)):
         r = bmesh.ops.create_uvsphere(self.bm, u_segments=u, v_segments=v, radius=radius, matrix=T(loc, rot, scale))
         return self._tag(r["verts"], mat)
+
+    def pyramid(self, mat, loc, sx, sy, h):
+        """Ostroslup o prostokatnej podstawie (2sx x 2sy) - dach donzonu."""
+        x, y, z = loc
+        bm = self.bm
+        vs = [bm.verts.new((x - sx, y - sy, z)), bm.verts.new((x + sx, y - sy, z)),
+              bm.verts.new((x + sx, y + sy, z)), bm.verts.new((x - sx, y + sy, z))]
+        top = bm.verts.new((x, y, z + h))
+        bm.faces.new(vs[::-1])
+        for i in range(4):
+            bm.faces.new((vs[i], vs[(i + 1) % 4], top))
+        return self._tag(vs + [top], mat)
+
+    def gable(self, mat, loc, sx, sy, h):
+        """Dach dwuspadowy z kalenica wzdluz X."""
+        x, y, z = loc
+        bm = self.bm
+        a = bm.verts.new((x - sx, y - sy, z))
+        b_ = bm.verts.new((x + sx, y - sy, z))
+        c = bm.verts.new((x + sx, y + sy, z))
+        d = bm.verts.new((x - sx, y + sy, z))
+        r0 = bm.verts.new((x - sx, y, z + h))
+        r1 = bm.verts.new((x + sx, y, z + h))
+        bm.faces.new((d, c, b_, a))
+        bm.faces.new((a, b_, r1, r0))
+        bm.faces.new((c, d, r0, r1))
+        bm.faces.new((b_, c, r1))
+        bm.faces.new((d, a, r0))
+        return self._tag([a, b_, c, d, r0, r1], mat)
 
     def build(self, name, parent=None, loc=(0, 0, 0), collection=None):
         bmesh.ops.remove_doubles(self.bm, verts=list(self.bm.verts), dist=1e-5)
@@ -241,6 +273,10 @@ def build_island(col):
     half = size / 2
     paths = [math.radians(a) for a in (-50, 0, 50)]
 
+    def smooth(t):
+        t = min(1.0, max(0.0, t))
+        return t * t * (3 - 2 * t)
+
     def height(x, y):
         r = math.hypot(x, y)
         n1 = noise.noise(Vector((x * 0.045, y * 0.045, 0.3)))
@@ -254,6 +290,14 @@ def build_island(col):
             t = min(1.0, (r - 74) / 9)
             t = t * t * (3 - 2 * t)
             h = h * (1 - t) - 5.0 * t
+        # wawoz do jaskini goblinow na koncu kazdej sciezki (wylot jaskini na r=50)
+        if 36 < r < 70:
+            ang = math.atan2(x, -y)
+            for p in paths:
+                lat = r * abs((ang - p + math.pi) % (2 * math.pi) - math.pi)
+                if lat < 11.0:
+                    w = (1 - smooth((lat - 4.5) / 6.0)) * (1 - smooth((r - 62.0) / 5.0))
+                    h = h * (1 - w)
         return h
 
     bm = bmesh.new()
@@ -280,7 +324,7 @@ def build_island(col):
             pn = noise.noise(Vector((c.x * 0.2, c.y * 0.2, 2.0)))
             m = "Grass" if noise.noise(Vector((c.x * 0.08, c.y * 0.08, 9.0))) > -0.1 else "GrassDark"
             on_path = any(r * abs((ang - p + math.pi) % (2 * math.pi) - math.pi) < 1.9 + 0.8 * pn for p in paths)
-            if r < 7.5 + pn or (on_path and 6 < r < 52):
+            if r < 7.5 + pn or (on_path and 6 < r < 58):
                 m = "Dirt"
             if r > 66 and c.z < 0.4:
                 m = "Sand"
@@ -627,6 +671,288 @@ def build_bush(col):
     return b.build("Bush", collection=col)
 
 
+# --------------------------------------------------------------------------- zamek
+def build_castle_wall(col):
+    """Odcinek muru 6 m wzdluz X. Zewnetrzna strona (blanki) = -Y, chodnik na z=6."""
+    b = MB(81)
+    L, T, H = 6.0, 2.4, 6.0
+    b.cube("StoneDark", (0, 0, 0.45), (L, T + 0.5, 0.9))
+    b.cube("Stone", (0, 0, H / 2), (L, T, H))
+    b.cube("StoneDark", (0, 0, 2.6), (L, T + 0.08, 0.22))
+    b.cube("StoneDark", (0, 0, H - 0.12), (L, T + 0.26, 0.26))
+    b.cube("StoneFloor", (0, 0.1, H + 0.02), (L, T - 0.5, 0.06))
+    # przedpiersie i blanki od zewnatrz
+    b.cube("Stone", (0, -T / 2 + 0.22, H + 0.4), (L, 0.44, 0.8))
+    n = 4
+    for i in range(n):
+        x = -L / 2 + (i + 0.5) * L / n
+        b.cube("Stone", (x, -T / 2 + 0.22, H + 1.2), (0.92, 0.46, 0.8), jitter=0.02)
+        b.cube("CaveDark", (x, -T / 2 - 0.02, 3.9), (0.16, 0.06, 1.0))        # strzelnice
+    b.cube("Stone", (0, T / 2 - 0.15, H + 0.28), (L, 0.3, 0.56))              # murek od dziedzinca
+    # wystajace ciosy - faktura kamienia
+    for i in range(10):
+        x = b.rng.uniform(-L / 2 + 0.4, L / 2 - 0.4)
+        z = b.rng.uniform(1.0, H - 0.6)
+        s = -1 if i % 2 == 0 else 1
+        b.cube("StoneDark", (x, s * (T / 2 + 0.03), z),
+               (b.rng.uniform(0.5, 1.1), 0.1, b.rng.uniform(0.26, 0.45)))
+    return b.build("CastleWall", collection=col)
+
+
+def build_castle_tower(col):
+    """Okragla baszta narozna z niebieskim stozkowym dachem i choragwia."""
+    b = MB(82)
+    R, H = 2.6, 11.0
+    b.cone("StoneDark", (0, 0, 0.5), R + 0.55, R + 0.3, 1.0, seg=14)
+    b.cone("Stone", (0, 0, H / 2), R + 0.1, R - 0.15, H, seg=14)
+    b.cone("StoneDark", (0, 0, 6.2), R + 0.02, R - 0.02, 0.3, seg=14)
+    b.cone("StoneDark", (0, 0, H + 0.25), R - 0.15, R + 0.35, 0.5, seg=14)
+    b.cone("Roof", (0, 0, H + 0.5 + 2.6), R + 0.75, 0.0, 5.2, seg=14)
+    b.cone("Gold", (0, 0, H + 5.95), 0.09, 0.0, 0.6, seg=6)
+    b.cone("WoodDark", (0, 0, H + 6.7), 0.035, 0.035, 1.6, seg=6)
+    b.cube("Banner", (0.45, 0, H + 7.15), (0.85, 0.03, 0.5))
+    for z, ph, mat, rr in ((3.4, 0.4, "CaveDark", R + 0.03), (8.6, 0.0, "WindowGlow", R - 0.09)):
+        for i, a, x, y in ring(4, rr, ph):
+            b.cube(mat, (x, y, z), (0.2, 0.3, 0.85), rot=(0, 0, math.degrees(a)))
+    for i in range(10):
+        a = b.rng.uniform(0, 2 * math.pi)
+        z = b.rng.uniform(1.2, H - 1.0)
+        rr = R + 0.1 - 0.25 * z / H
+        b.cube("StoneDark", (math.cos(a) * rr, math.sin(a) * rr, z), (0.12, b.rng.uniform(0.5, 0.9), 0.3),
+               rot=(0, 0, math.degrees(a)))
+    return b.build("CastleTower", collection=col)
+
+
+def build_keep(col):
+    """Donzon: kwadratowa wieza mieszkalna z wiezyczkami w rogach. Front (brama) = -Y."""
+    b = MB(83)
+    W, D, H = 9.0, 8.0, 12.0
+    hw, hd = W / 2, D / 2
+    b.cube("StoneDark", (0, 0, 0.5), (W + 0.8, D + 0.8, 1.0))
+    b.cube("Stone", (0, 0, H / 2), (W, D, H))
+    for z in (4.6, 8.6):
+        b.cube("StoneDark", (0, 0, z), (W + 0.12, D + 0.12, 0.25))
+    b.cube("StoneDark", (0, 0, H + 0.2), (W + 0.7, D + 0.7, 0.4))
+    b.cube("StoneFloor", (0, 0, H + 0.42), (W + 0.6, D + 0.6, 0.05))
+
+    def merlons(a0, a1, fixed, along_x):
+        n = max(2, int(abs(a1 - a0) / 1.5))
+        for i in range(n):
+            t = a0 + (i + 0.5) * (a1 - a0) / n
+            if along_x:
+                b.cube("Stone", (t, fixed, H + 0.9), (0.8, 0.4, 0.9), jitter=0.02)
+            else:
+                b.cube("Stone", (fixed, t, H + 0.9), (0.4, 0.8, 0.9), jitter=0.02)
+
+    merlons(-hw + 1.2, hw - 1.2, -hd - 0.15, True)
+    merlons(-hw + 1.2, hw - 1.2, hd + 0.15, True)
+    merlons(-hd + 1.2, hd - 1.2, -hw - 0.15, False)
+    merlons(-hd + 1.2, hd - 1.2, hw + 0.15, False)
+    b.pyramid("Roof", (0, 0, H + 0.44), hw - 0.7, hd - 0.7, 4.6)
+    b.cone("Gold", (0, 0, H + 5.3), 0.1, 0.0, 0.8, seg=6)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx * hw, sy * hd
+            b.cone("Stone", (x, y, (H + 3.0) / 2), 1.3, 1.2, H + 3.0, seg=10)
+            b.cone("StoneDark", (x, y, H + 3.1), 1.2, 1.45, 0.3, seg=10)
+            b.cone("Roof", (x, y, H + 4.65), 1.7, 0.0, 2.9, seg=10)
+            b.cone("Gold", (x, y, H + 6.3), 0.06, 0.0, 0.4, seg=6)
+            b.cube("WindowGlow", (x + sx * 0.9, y + sy * 0.9, H - 1.0), (0.3, 0.3, 0.7), rot=(0, 0, 45))
+    # brama
+    b.cube("StoneDark", (0, -hd - 0.12, 2.0), (2.8, 0.3, 4.0))
+    b.cube("Wood", (0, -hd - 0.24, 1.75), (2.1, 0.1, 3.5))
+    for z in (0.8, 1.8, 2.8):
+        b.cube("Metal", (0, -hd - 0.31, z), (2.15, 0.04, 0.1))
+    b.sphere("Gold", (0.7, -hd - 0.34, 1.6), 0.08, u=8, v=4)
+    # choragwie i okna od frontu
+    for x in (-2.7, 2.7):
+        b.cube("Banner", (x, -hd - 0.06, 7.3), (1.3, 0.06, 3.6))
+        b.cube("Gold", (x, -hd - 0.1, 9.05), (1.5, 0.08, 0.14))
+        b.ico("Gold", (x, -hd - 0.12, 7.6), 0.28, sub=1, scale=(1, 0.3, 1))
+    for z in (6.2, 10.3):
+        b.cube("WindowGlow", (0, -hd - 0.03, z), (0.55, 0.08, 1.1))
+    for x in (-2.7, 2.7):
+        b.cube("WindowGlow", (x, -hd - 0.03, 10.6), (0.5, 0.08, 0.9))
+    for s in (-1, 1):
+        for y in (-1.8, 1.8):
+            for z in (6.2, 10.3):
+                b.cube("WindowGlow", (s * (hw + 0.03), y, z), (0.08, 0.5, 1.0))
+    return b.build("Keep", collection=col)
+
+
+def build_house(col):
+    """Chata na dziedzincu: kamienny parter, bielone pietro z belkami, czerwony dach. Front = -Y."""
+    b = MB(84)
+    W, D = 5.0, 3.6
+    hw, hd = W / 2, D / 2
+    b.cube("StoneDark", (0, 0, 0.3), (W + 0.2, D + 0.2, 0.6))
+    b.cube("Stone", (0, 0, 1.35), (W, D, 1.5))
+    b.cube("Plaster", (0, 0, 3.0), (W, D, 1.8))
+    for s in (-1, 1):
+        y = s * (hd + 0.04)
+        for x in (-hw + 0.08, -hw / 3, hw / 3, hw - 0.08):
+            b.cube("WoodDark", (x, y, 3.0), (0.16, 0.08, 1.8))
+        b.cube("WoodDark", (0, y, 2.14), (W + 0.05, 0.1, 0.16))
+        b.cube("WoodDark", (0, y, 3.86), (W + 0.05, 0.1, 0.16))
+        b.cube("WoodDark", (-hw * 2 / 3 + 0.04, y, 3.0), (0.12, 0.07, 2.1), rot=(0, 38, 0))
+        b.cube("WoodDark", (hw * 2 / 3 - 0.04, y, 3.0), (0.12, 0.07, 2.1), rot=(0, -38, 0))
+    for s in (-1, 1):
+        x = s * (hw + 0.04)
+        for y in (-hd + 0.08, 0.0, hd - 0.08):
+            b.cube("WoodDark", (x, y, 3.0), (0.08, 0.16, 1.8))
+    b.gable("RoofRed", (0, 0, 3.92), hw + 0.4, hd + 0.5, 2.1)
+    b.cube("Stone", (hw - 0.9, 0.6, 5.4), (0.6, 0.6, 2.2))                      # komin
+    b.cube("StoneDark", (hw - 0.9, 0.6, 6.55), (0.72, 0.72, 0.15))
+    b.cube("Wood", (-0.9, -hd - 0.06, 1.05), (0.95, 0.08, 1.9))                 # drzwi
+    b.cube("WoodDark", (-0.9, -hd - 0.08, 2.05), (1.1, 0.1, 0.14))
+    for x in (0.9, 1.9):
+        b.cube("WindowGlow", (x, -hd - 0.05, 1.45), (0.5, 0.06, 0.6))
+    for x in (-1.25, 1.25):
+        b.cube("WindowGlow", (x, -hd - 0.1, 3.05), (0.55, 0.06, 0.65))
+        b.cube("Wood", (x, -hd - 0.16, 2.7), (0.75, 0.2, 0.08))                 # skrzynka na kwiaty
+        for k in range(3):
+            b.ico("FlowerPink" if k % 2 else "FlowerYellow", (x - 0.22 + k * 0.22, -hd - 0.18, 2.8), 0.07, sub=1)
+    return b.build("House", collection=col)
+
+
+def build_crates(col):
+    """Beczki i skrzynie - drobiazgi na dziedziniec i do obozu."""
+    b = MB(85)
+    for (x, y, s) in ((0.0, 0.0, 1.0), (0.85, 0.15, 0.9)):
+        b.cone("Wood", (x, y, 0.45 * s), 0.36 * s, 0.36 * s, 0.9 * s, seg=10)
+        b.cone("Wood", (x, y, 0.45 * s), 0.4 * s, 0.4 * s, 0.5 * s, seg=10)
+        for z in (0.12, 0.78):
+            b.cone("Metal", (x, y, z * s), 0.385 * s, 0.385 * s, 0.06, seg=10)
+    for (x, y, z, s, yaw) in ((-0.9, 0.1, 0.0, 0.75, 8), (-0.85, 0.75, 0.0, 0.62, -15), (-0.9, 0.2, 0.75, 0.55, 30)):
+        b.cube("Wood", (x, y, z + s / 2), (s, s, s), rot=(0, 0, yaw))
+        b.cube("WoodDark", (x, y, z + s / 2), (s * 1.02, s * 0.18, s * 1.02), rot=(0, 0, yaw))
+        b.cube("WoodDark", (x, y, z + s / 2), (s * 0.18, s * 1.02, s * 1.02), rot=(0, 0, yaw))
+    return b.build("Crates", collection=col)
+
+
+# --------------------------------------------------------------------------- jaskinia i oboz goblinow
+def build_cave(col):
+    """Wejscie do jaskini goblinow w skalnym zboczu.
+    Wylot patrzy w -Y, (0,0,0) = srodek podlogi wylotu; gardziel ciemna, w glebi swieca oczy."""
+    b = MB(86)
+    hw, h, depth = 3.0, 5.4, 6.8
+    # ciemna gardziel (cienkie plyty widoczne od srodka)
+    b.cube("CaveDark", (-hw - 0.15, depth / 2, h / 2), (0.3, depth, h + 0.4))
+    b.cube("CaveDark", (hw + 0.15, depth / 2, h / 2), (0.3, depth, h + 0.4))
+    b.cube("CaveDark", (0, depth / 2, h + 0.15), (2 * hw + 0.6, depth, 0.3))
+    b.cube("CaveDark", (0, depth, h / 2), (2 * hw + 0.6, 0.3, h + 0.4))
+    b.cube("CaveDark", (0, (depth + 1.0) / 2, -0.02), (2 * hw + 0.4, depth - 1.0, 0.08))
+    # skalny masyw wokol wylotu
+    rocks = (
+        ((-hw - 2.6, 1.0, 2.6), 3.0, (1.0, 1.25, 1.35)),
+        ((hw + 2.6, 1.0, 2.6), 3.0, (1.0, 1.25, 1.35)),
+        ((0.0, 1.6, h + 2.4), 3.2, (1.75, 1.2, 0.85)),
+        ((0.0, 6.8, h + 3.4), 5.0, (1.8, 1.25, 0.95)),
+        ((-hw - 5.4, 4.8, 3.6), 3.8, (1.1, 1.3, 1.2)),
+        ((hw + 5.4, 4.8, 3.6), 3.8, (1.1, 1.3, 1.2)),
+        ((-hw - 1.5, 9.5, 2.5), 3.6, (1.2, 1.2, 1.0)),
+        ((hw + 1.5, 9.5, 2.5), 3.6, (1.2, 1.2, 1.0)),
+    )
+    for loc, r, sc in rocks:
+        b.ico("Rock", loc, r, sub=1, scale=sc, jitter=r * 0.1)
+    for i in range(8):
+        s = -1 if i % 2 == 0 else 1
+        r = b.rng.uniform(0.5, 1.3)
+        b.ico("Rock", (s * b.rng.uniform(hw + 1.0 + r, hw + 7.0), b.rng.uniform(-3.4, -0.6), r * 0.25), r,
+              sub=1, scale=(1.2, 1.0, 0.8), jitter=r * 0.15)
+    # drewniana rama jak w kopalni + czaszki na belce
+    for s in (-1, 1):
+        b.cube("WoodDark", (s * (hw - 0.15), -0.6, (h - 0.3) / 2), (0.32, 0.32, h - 0.3), rot=(0, s * 3, 0))
+    b.cube("WoodDark", (0, -0.6, h - 0.45), (2 * hw + 0.5, 0.38, 0.4))
+    for x in (-1.3, 0.0, 1.3):
+        b.ico("Bone", (x, -0.75, h - 0.05), 0.24, sub=1, scale=(1.0, 0.9, 1.05))
+        for ex in (-0.08, 0.08):
+            b.cube("CaveDark", (x + ex, -0.95, h - 0.02), (0.08, 0.05, 0.08))
+    # zaostrzone pale przy wejsciu
+    for s in (-1, 1):
+        for k in range(3):
+            x = s * (hw + 0.35 + k * 0.55)
+            b.cone("Wood", (x, -1.6 - k * 0.2, 0.75), 0.1, 0.0, 1.8, seg=5, rot=(-35, 0, s * 10))
+    # kosci na ziemi
+    for i in range(7):
+        x = b.rng.uniform(-hw - 2.0, hw + 2.0)
+        y = b.rng.uniform(-3.6, -0.8)
+        if i % 3 == 0:
+            b.ico("Bone", (x, y, 0.1), 0.15, sub=1, scale=(1.0, 0.9, 0.85))
+        else:
+            b.cube("Bone", (x, y, 0.05), (0.55, 0.09, 0.09), rot=(0, 0, b.rng.uniform(0, 180)))
+    # swiecace oczy w glebi
+    for (x, z) in ((-1.5, 1.4), (1.2, 1.1), (0.3, 2.5), (-0.6, 0.9)):
+        for ex in (-0.1, 0.1):
+            b.sphere("Eye", (x + ex, depth - 0.25, z), 0.055, u=6, v=4)
+    return b.build("Cave", collection=col)
+
+
+def build_palisade(col):
+    """Odcinek palisady 7 m wzdluz X z zaostrzonymi palami (front = -Y)."""
+    b = MB(87)
+    n, L = 10, 7.0
+    for i in range(n):
+        x = -L / 2 + (i + 0.5) * L / n
+        hg = b.rng.uniform(2.1, 2.7)
+        r = b.rng.uniform(0.16, 0.21)
+        mat = "Wood" if i % 2 else "WoodDark"
+        b.cone(mat, (x, 0, hg / 2), r, r * 0.92, hg, seg=6)
+        b.cone("Wood", (x, 0, hg + 0.25), r * 0.92, 0.0, 0.5, seg=6)
+    for z in (0.7, 1.7):
+        b.cube("WoodDark", (0, 0.22, z), (L, 0.14, 0.16))
+    for x in (-2.4, 2.4):
+        b.cube("WoodDark", (x, 0.75, 0.75), (0.16, 0.16, 1.9), rot=(-35, 0, 0))    # podpory od srodka
+    return b.build("Palisade", collection=col)
+
+
+def build_war_banner(col):
+    """Goblinski sztandar: tyczka, czerwona plachta z czaszka, czaszka na szczycie."""
+    b = MB(88)
+    b.cone("WoodDark", (0, 0, 2.3), 0.07, 0.05, 4.6, seg=6)
+    b.cube("WoodDark", (0, 0, 4.15), (1.4, 0.09, 0.09))
+    b.cube("ClothRed", (0, -0.03, 3.05), (1.15, 0.04, 2.1))
+    for x in (-0.38, 0.0, 0.38):                                                    # postrzepiony dol
+        b.cone("ClothRed", (x, -0.03, 1.88), 0.27, 0.0, 0.32, seg=3, rot=(180, 0, 0), scale=(1, 0.12, 1))
+    b.ico("Bone", (0, -0.1, 3.25), 0.26, sub=1, scale=(1.0, 0.45, 1.05))
+    for ex in (-0.09, 0.09):
+        b.cube("CaveDark", (ex, -0.22, 3.3), (0.1, 0.04, 0.1))
+    b.cube("Bone", (0, -0.12, 2.82), (0.7, 0.06, 0.1), rot=(0, 30, 0))
+    b.cube("Bone", (0, -0.12, 2.82), (0.7, 0.06, 0.1), rot=(0, -30, 0))
+    b.ico("Bone", (0, 0, 4.62), 0.22, sub=1, scale=(1.0, 1.1, 1.0))
+    for ex in (-0.08, 0.08):
+        b.cube("CaveDark", (ex, -0.2, 4.65), (0.08, 0.05, 0.08))
+    for s in (-1, 1):
+        b.cone("Bone", (s * 0.22, 0, 4.85), 0.06, 0.0, 0.35, seg=4, rot=(0, s * 40, 0))
+    return b.build("WarBanner", collection=col)
+
+
+def build_catapult(col):
+    """Prymitywna goblinska katapulta. Strzela w strone -Y (ramie odciagniete do tylu)."""
+    b = MB(89)
+    for x in (-0.75, 0.75):
+        b.cube("Wood", (x, 0.2, 0.75), (0.22, 3.6, 0.22))
+    for y in (-1.4, 0.2, 1.8):
+        b.cube("Wood", (0, y, 0.75), (1.7, 0.22, 0.22))
+    for x in (-0.98, 0.98):
+        for y in (-1.15, 1.45):
+            b.cone("WoodDark", (x, y, 0.6), 0.6, 0.6, 0.16, seg=10, rot=(0, 90, 0))
+            b.cone("Metal", (x * 1.07, y, 0.6), 0.13, 0.13, 0.08, seg=6, rot=(0, 90, 0))
+    for x in (-0.75, 0.75):                                                          # stojaki z belka oporowa
+        b.cube("Wood", (x, -0.75, 1.75), (0.2, 0.2, 2.1), rot=(-14, 0, 0))
+        b.cube("Wood", (x, 0.15, 1.6), (0.18, 0.18, 1.9), rot=(32, 0, 0))
+    b.cube("WoodDark", (0, -1.0, 2.75), (1.75, 0.26, 0.26))
+    b.cube("Metal", (0, 0.2, 0.95), (1.8, 0.14, 0.14))                            # os ramienia
+    b.cube("Wood", (0, 1.62, 1.39), (0.24, 3.0, 0.22), rot=(15, 0, 0))            # ramie odciagniete
+    b.cone("WoodDark", (0, 3.05, 1.86), 0.42, 0.3, 0.3, seg=8)                    # lyzka
+    b.ico("Rock", (0, 3.05, 2.1), 0.33, sub=1, jitter=0.04)
+    b.cone("Leather", (0, 0.2, 0.95), 0.26, 0.26, 1.2, seg=8, rot=(0, 90, 0))     # skrecona lina
+    for (x, y) in ((1.6, 1.2), (1.9, 1.7), (1.5, 1.9), (1.75, 1.45)):
+        b.ico("Rock", (x, y, 0.25), 0.3, sub=1, jitter=0.05)
+    b.ico("Rock", (1.72, 1.55, 0.6), 0.28, sub=1, jitter=0.05)
+    return b.build("Catapult", collection=col)
+
+
 # --------------------------------------------------------------------------- export
 def export_collection(col, filename):
     bpy.ops.object.select_all(action="DESELECT")
@@ -658,6 +984,9 @@ def main():
         ("FlowersA", lambda c: build_flowers(c, "FlowersA", ["FlowerYellow", "FlowerWhite"], 71)),
         ("FlowersB", lambda c: build_flowers(c, "FlowersB", ["FlowerPink", "FlowerPurple", "FlowerWhite"], 72)),
         ("Bush", build_bush), ("Bow", build_bow), ("Arrow", build_arrow), ("Quiver", build_quiver),
+        ("CastleWall", build_castle_wall), ("CastleTower", build_castle_tower), ("Keep", build_keep),
+        ("House", build_house), ("Crates", build_crates), ("Cave", build_cave),
+        ("Palisade", build_palisade), ("WarBanner", build_war_banner), ("Catapult", build_catapult),
     ]
     report = {}
     cols = {}
@@ -679,6 +1008,9 @@ def main():
         "GrassTuft": (0.5, -7, 0), "FlowersA": (1.2, -7.5, 0), "FlowersB": (-0.4, -7.4, 0), "Bush": (4.5, -7, 0),
         "MountainA": (-30, 60, -2), "MountainB": (25, 70, -2),
         "Bow": (-3.6, -11.5, 1.6), "Arrow": (-3.2, -11.6, 1.2), "Quiver": (-2.6, -11.0, 0.0),
+        "CastleWall": (-9.6, 4.0, 0), "CastleTower": (-16.5, 4.0, 0), "Keep": (0, 18, 0),
+        "House": (10, 10, 0), "Crates": (6.5, 9, 0), "Cave": (-30, 30, 0),
+        "Palisade": (16, -4, 0), "WarBanner": (13, -6, 0), "Catapult": (15, -8, 0),
     }
     scales = {"MountainA": (40, 40, 28), "MountainB": (35, 35, 22), "Staff": (2, 2, 2), "Bow": (1.6, 1.6, 1.6),
               "Arrow": (1.6, 1.6, 1.6), "Quiver": (1.6, 1.6, 1.6),

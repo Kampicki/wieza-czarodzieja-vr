@@ -137,6 +137,24 @@ namespace WizardTower
             gm.DamageTower(1000f, Vector3.zero);
             yield return new WaitForSecondsRealtime(3f);
             yield return Shot("koniec");
+
+            // otoczenie bez interfejsu: zamek, jaskinia, oboz oblezniczy
+            pc.enabled = false;
+            ui.enabled = false;   // nie wlacza z powrotem rozmycia z ekranu konca gry
+            if (ui.volume && ui.volume.profile.TryGet(out UnityEngine.Rendering.Universal.DepthOfField dofx)) dofx.active = false;
+            if (pc.bowRoot) pc.bowRoot.gameObject.SetActive(false);
+            foreach (var cv in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) cv.enabled = false;
+            var c = Camera.main.transform;
+            void View(Vector3 from, Vector3 to) => c.SetPositionAndRotation(from, Quaternion.LookRotation(to - from));
+            View(new Vector3(24f, 19f, 20f), new Vector3(0f, 5f, -8f));
+            yield return Shot("zamek");
+            View(new Vector3(8f, 17f, -1f), new Vector3(-3f, 1f, -12f));
+            yield return Shot("zamek_dziedziniec");
+            View(new Vector3(0f, 7f, 30f), new Vector3(0f, 3f, 50f));
+            yield return Shot("jaskinia");
+            var d = Quaternion.Euler(0f, 25f, 0f) * Vector3.forward;
+            View(d * 20f + Vector3.up * 8f, d * 38f + Vector3.up * 1.5f);
+            yield return Shot("oboz");
             yield return new WaitForSecondsRealtime(0.5f);
             Application.Quit();
         }

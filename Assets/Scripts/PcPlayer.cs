@@ -26,6 +26,7 @@ namespace WizardTower
         public bool Paused { get; set; }
         public bool Flying => flyT >= 0f;
 
+        float orbitT;
         float yaw, pitch = 8f, orbitAngle = 205f, bobT, bob, flyT = -1f, recoil, swayX, swayY, chargeLift, zoom;
         Vector3 feet, flyFromPos;
         Quaternion flyFromRot;
@@ -176,7 +177,8 @@ namespace WizardTower
 
         void PlaceOrbit(float udt)
         {
-            orbitAngle += udt * 4.5f;
+            orbitT += udt;
+            orbitAngle = 180f + 58f * Mathf.Sin(orbitT * 0.07f + 0.44f);   // luk z przodu zamku
             var rot = Quaternion.Euler(0f, orbitAngle, 0f);
             var pos = orbitCenter + rot * new Vector3(0f, 9f, -27f);
             var look = orbitCenter + Vector3.up * 3.5f + rot * new Vector3(-7f, 0f, 0f);   // wieza po prawej, menu po lewej

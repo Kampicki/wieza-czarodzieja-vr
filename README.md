@@ -1,6 +1,6 @@
 # 🏹 Wieża Łucznika (VR + PC)
 
-Gra w Unity: stoisz z łukiem na szczycie wieży o zachodzie słońca, a z obozów w lesie nadciągają fale goblinów i ciskają w mury kamieniami.
+Gra w Unity: stoisz z łukiem na wieży bramnej zamku o zachodzie słońca, a z jaskiń w górach wychodzą fale goblinów, które ciskają w mury kamieniami. Między ścieżkami stoją ich obozy oblężnicze z katapultami.
 Naciągasz cięciwę, strzelasz, a po każdej fali wybierasz ulepszenie. Wieża ma przetrwać jak najdłużej.
 
 Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz cięciwę) albo **na zwykłym komputerze** (mysz + klawiatura). Gra sama wykrywa, czy gogle są podłączone.
@@ -13,12 +13,13 @@ Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz ci
 |---|---|
 | ![Menu główne](Docs/pc_menu.png) | ![Samouczek](Docs/pc_samouczek.png) |
 | ![Ulepszenia](Docs/pc_ulepszenia.png) | ![Koniec gry](Docs/pc_koniec.png) |
+| ![Zamek](Docs/pc_zamek.png) | ![Jaskinia goblinów](Docs/pc_jaskinia.png) |
 
 **Widok z gogli VR**
 
 | | |
 |---|---|
-| ![Naciągnięty łuk w VR](Docs/vr_luk.png) | ![Kule ulepszeń w VR](Docs/vr_ulepszenia.png) |
+| ![Naciągnięty łuk w VR](Docs/vr_luk.png) | ![Karty ulepszeń w VR](Docs/vr_ulepszenia.png) |
 | ![Tablica na wieży](Docs/vr_tablica.png) | ![Płonąca wieża](Docs/vr_wieza_plonie.png) |
 
 ## Sterowanie
@@ -33,7 +34,7 @@ Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz ci
 | Anuluj strzał | puść, zanim naciągniesz, albo odsuń rękę daleko od łuku |
 | Obrót | prawa gałka (snap turn) |
 | Start / restart | dotknij fioletowej kuli albo ją zestrzel |
-| Ulepszenie po fali | dotknij jednej z trzech kul albo ją zestrzel |
+| Ulepszenie po fali | dotknij jednej z trzech kart albo ją zestrzel |
 | Pauza | **MENU** (lewy kontroler), w pauzie **B** = menu główne |
 | Pomiń samouczek | **B** albo **Y** |
 
@@ -54,7 +55,7 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 ## Zasady
 
 - Przy pierwszej grze odpala się krótki **samouczek** (strzał, trzy gobliny do zestrzelenia, skąd idą wrogowie). Można go powtórzyć z ekranu *Jak grać*.
-- Gobliny wychodzą z **obozów przy czerwonych słupach** światła na końcu trzech ścieżek. Przed falą świecą ścieżki, którymi przyjdzie, a strzałki przy krawędzi ekranu (PC) pokazują wrogów poza kadrem.
+- Gobliny wychodzą z **jaskiń** na końcu trzech ścieżek; przed wylotem jaskini, z której idzie atak, świeci czerwony słup światła. Przed falą świecą ścieżki, którymi przyjdzie, a strzałki przy krawędzi ekranu (PC) pokazują wrogów poza kadrem.
 - Strzał w **głowę** = podwójne obrażenia. Kilka goblinów jedną strzałą / wybuchem = **COMBO**.
 - Co 3. fala idą **brutale**, od 2. fali **bombowce** (zestrzel je, zanim wybuchną pod murem), co 5. fala **Wódz Ogrów** z paskiem życia.
 - Wieża nie ma paska HP - jej stan widać **po niej samej**: uszkodzona zaczyna się palić i dymić, a gra ostrzega „Wieża słabnie!”.
@@ -99,7 +100,7 @@ Wszystko jest generowane skryptami, więc łatwo to zmieniać:
 
 | Co | Gdzie |
 |---|---|
-| Modele 3D (lowpoly): wieża, łuk, strzała, kołczan, gobliny, drzewa, trawa itd. | `Blender/build_models.py` → `Assets/Models/*.fbx`, plus `Blender/Models.blend` |
+| Modele 3D (lowpoly): wieża, zamek (mury, baszty, donżon, chaty), jaskinia, obóz goblinów (namioty, palisada, katapulta, sztandary), łuk, strzała, gobliny, drzewa, trawa itd. | `Blender/build_models.py` → `Assets/Models/*.fbx`, plus `Blender/Models.blend` |
 | Scena, materiały, efekty, URP (SSAO, bloom, cienie), OpenXR, rig VR | `Assets/Editor/WizardTowerBuilder.cs` (menu **Wieża → Zbuduj wszystko**) |
 | Interfejs PC (menu, HUD, samouczek, pauza, ustawienia) | `Assets/Scripts/ScreenUI.cs` + `UiKit.cs`: budowany w kodzie, grafiki UI generowane proceduralnie |
 | Logika gry | `Assets/Scripts/` |
@@ -123,7 +124,7 @@ Potem w Unity: **Wieża → Zbuduj wszystko**.
 - `Tutorial`: samouczek przed pierwszą falą (PC i VR)
 - `GameManager`: stan gry, wieża, punkty, rekord (PlayerPrefs), ulepszenia
 - `TowerFire`: ogień i dym na uszkodzonej wieży zamiast paska HP
-- `WaveSpawner` / `PathMarkers`: fale goblinów z trzech obozów, świecące słupy i strzałki na ścieżkach
+- `WaveSpawner` / `PathMarkers`: fale goblinów z trzech jaskiń, świecące słupy i strzałki na ścieżkach
 - `Goblin` + `ThrownRock`: chodzenie, rzut kamieniem w wieżę, animacja proceduralna, ragdoll po śmierci
 - `Upgrades` / `UpgradeEffects` / `UpgradeOrb`: ulepszenia, ich efekty i wybór w VR
 - `Vegetation`: rozsiewa ~5700 kępek trawy, kwiatów i krzaków przy starcie i łączy je w kilka dużych siatek
@@ -131,7 +132,7 @@ Potem w Unity: **Wieża → Zbuduj wszystko**.
 
 ## Zasoby i licencje
 
-- Dźwięki i muzyka: zasoby **CC0** (domena publiczna) z [OpenGameArt.org](https://opengameart.org), w tym dźwięki łuku z paczki [Medieval sound effects - Weapon Textures](https://opengameart.org/content/medieval-sound-effects-weapon-textures) (Ben Jaszczak & Brian Nelson)
+- Dźwięki i muzyka: zasoby **CC0** (domena publiczna) z [OpenGameArt.org](https://opengameart.org), w tym dźwięki łuku z paczki [Medieval sound effects - Weapon Textures](https://opengameart.org/content/medieval-sound-effects-weapon-textures) (Ben Jaszczak & Brian Nelson) i dźwięki trafień z paczki *100 CC0 SFX*
 - Czcionki: [Inter](Assets/Fonts/LICENSE-Inter.txt) i [Cinzel](Assets/Fonts/LICENSE-Cinzel.txt) (SIL Open Font License)
 - Modele: własne, generowane skryptem Blendera
 
