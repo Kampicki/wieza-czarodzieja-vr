@@ -94,6 +94,7 @@ namespace WizardTower
             gm.Up.Add(UpgradeType.Damage);
             gm.Up.Add(UpgradeType.Chain);
             gm.Up.Add(UpgradeType.Burn);
+            gm.AddXp(170);
             // boss i bombowiec, zeby bylo ich widac na zrzucie
             var boss = gm.spawner.SpawnOnPath(EnemyKind.Boss, 0, GoblinPaths.AlongAtRadius(0, 34f), 0f, 1f, 1f);
             gm.OnBossSpawned(boss);
@@ -136,6 +137,7 @@ namespace WizardTower
             bow.demoDraw = -1f;
 
             gm.AddCoins(150);
+            gm.AddXp(GameManager.XpNeed(gm.Level));   // nowy poziom: w sklepie darmowy wybor
             ui.Demo("upgrade");
             yield return new WaitForSecondsRealtime(1.4f);
             yield return Shot("sklep");
@@ -267,6 +269,7 @@ namespace WizardTower
             Pose(20f, 0f);
             yield return null;
             gm.AddCoins(150);
+            gm.AddXp(GameManager.XpNeed(gm.Level));
             gm.OpenShop();
             Pose(24f, 0f);
             leftHand.position += Vector3.down * 0.45f + Vector3.left * 0.15f;   // luk opuszczony

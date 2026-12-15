@@ -153,7 +153,7 @@ namespace WizardTower
             return desc;
         }
 
-        /// <param name="price">cena w monetach, -1 = bez ceny</param>
+        /// <param name="price">cena w monetach, 0 = za darmo (wybor za nowy poziom), -1 = bez ceny</param>
         public static UpgradeCard Build(Transform parent, UpgradeDef d, string key, Vector2 pos, float w, int price = -1, bool sold = false)
         {
             var gm = GameManager.I;
@@ -178,7 +178,14 @@ namespace WizardTower
                 .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -290f), new Vector2(w, 26f), new Vector2(0.5f, 0.5f));
             Desc(c.anim, d.desc(Mathf.Max(1, next)), w);
 
-            c.Footer(key, price, sold ? "KUPIONE" : null);
+            // rzadkosc w prawym gornym rogu
+            var rc = Upgrades.RarityColor(d.rarity);
+            var rt = UiKit.Txt(c.anim, "Rarity", Upgrades.RarityName(d.rarity), 17, rc, TextAnchor.MiddleRight).Display().Shadowed(1.5f, 0.7f);
+            rt.rectTransform.Place(new Vector2(1f, 1f), new Vector2(-18f, -30f), new Vector2(160f, 24f), new Vector2(1f, 0.5f));
+            if (d.rarity == Rarity.Epic) c.frameNormal = new Color(rc.r, rc.g, rc.b, 0.85f);
+            c.frame.color = c.frameNormal;
+
+            c.Footer(key, price, sold ? "WYBRANE" : null);
             return c;
         }
 
@@ -230,6 +237,17 @@ namespace WizardTower
                 return;
             }
             if (price < 0) return;
+            if (price == 0)
+            {
+                // wybor za nowy poziom
+                var ft = UiKit.Rect("Free", anim);
+                ft.Place(new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(200f, 46f), new Vector2(0.5f, 0f));
+                UiKit.Img(ft, "Bg", UiKit.Rounded, new Color(0.1f, 0.3f, 0.12f, 0.75f), true, 2.2f).rectTransform.Stretch();
+                UiKit.Img(ft, "Frame", UiKit.Frame, new Color(0.55f, 1f, 0.55f, 0.75f), true, 2.2f).rectTransform.Stretch();
+                UiKit.Txt(ft, "Val", "ZA DARMO", 26, new Color(0.75f, 1f, 0.7f), TextAnchor.MiddleCenter).Display().Shadowed(2f, 0.6f)
+                    .rectTransform.Stretch();
+                return;
+            }
             bool afford = !gm || gm.Coins >= price;
             var tag = UiKit.Rect("Price", anim);
             tag.Place(new Vector2(0.5f, 0f), new Vector2(0f, 22f), new Vector2(180f, 46f), new Vector2(0.5f, 0f));

@@ -1829,6 +1829,10 @@ public static class WizardTowerBuilder
             fillR = f.GetComponent<Renderer>();
             return pivot;
         }
+        // pasek doswiadczenia na dole tablicy
+        hud.xpBar = Bar("Xp", 1.262f, Fx["ManaFill"], out _);
+        hud.levelText = T("POZIOM 1", new Vector3(0f, 1.262f, 0f), 0.026f, parchment, TextAnchor.MiddleCenter);
+        hud.levelText.transform.localPosition += new Vector3(0f, 0f, -0.012f);
 
 
         // duzy napis nad polem bitwy

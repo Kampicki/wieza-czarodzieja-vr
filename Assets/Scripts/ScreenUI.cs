@@ -69,6 +69,10 @@ namespace WizardTower
 
         // boss i ulepszenia w HUD
         RectTransform bossRt, bossFill, bossGhost, ownedRt;
+        RectTransform xpRt, xpFill;
+        Text xpLevel, xpText, xpPick;
+        float xpShown, xpFlash;
+        int xpLevelShown = 1;
         CanvasGroup bossGroup;
         float bossGhostV = 1f;
         int ownedVersion = -1;
@@ -227,15 +231,16 @@ namespace WizardTower
             botShade.rectTransform.sizeDelta = new Vector2(0f, 230f);
 
             // --- fala (lewy gorny rog)
-            var wave = UiKit.Card(hud, "WavePanel", new Vector2(330f, 108f), new Vector2(36f, -32f), new Vector2(0f, 1f));
+            var wave = UiKit.Card(hud, "WavePanel", new Vector2(350f, 108f), new Vector2(36f, -32f), new Vector2(0f, 1f));
             UiKit.Txt(wave, "L", "FALA", 20, UiKit.Gold, TextAnchor.UpperLeft).Display().rectTransform.Place(new Vector2(0f, 1f), new Vector2(24f, -14f), new Vector2(120f, 26f));
             waveVal = UiKit.Txt(wave, "V", "1", 56, Color.white, TextAnchor.UpperLeft).Shadowed();
-            waveVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(22f, -36f), new Vector2(120f, 64f));
+            waveVal.horizontalOverflow = HorizontalWrapMode.Overflow;
+            waveVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(22f, -36f), new Vector2(150f, 64f));
             var sep = UiKit.Img(wave, "Sep", null, new Color(1f, 0.8f, 0.45f, 0.3f));
-            sep.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(140f, 0f), new Vector2(2f, 64f));
-            UiKit.Txt(wave, "GL", "GOBLINY", 20, new Color(0.65f, 0.9f, 0.45f), TextAnchor.UpperLeft).Display().rectTransform.Place(new Vector2(0f, 1f), new Vector2(162f, -14f), new Vector2(150f, 26f));
+            sep.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(182f, 0f), new Vector2(2f, 64f));
+            UiKit.Txt(wave, "GL", "GOBLINY", 20, new Color(0.65f, 0.9f, 0.45f), TextAnchor.UpperLeft).Display().rectTransform.Place(new Vector2(0f, 1f), new Vector2(204f, -14f), new Vector2(140f, 26f));
             goblinVal = UiKit.Txt(wave, "GV", "0", 44, Color.white, TextAnchor.UpperLeft).Shadowed();
-            goblinVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(160f, -42f), new Vector2(150f, 54f));
+            goblinVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(202f, -42f), new Vector2(140f, 54f));
 
             // --- monety (prawy gorny rog)
             var score = UiKit.Card(hud, "CoinPanel", new Vector2(330f, 108f), new Vector2(-36f, -32f), new Vector2(1f, 1f));
@@ -249,9 +254,24 @@ namespace WizardTower
             coinGain.color = new Color(1f, 1f, 1f, 0f);
 
 
-            // --- pasek bossa (gora, srodek)
+            // --- pasek doswiadczenia (gora, srodek): pelny = nowy poziom = darmowe ulepszenie po fali
+            xpRt = UiKit.Rect("XpBar", hud);
+            xpRt.Place(new Vector2(0.5f, 1f), new Vector2(0f, -28f), new Vector2(560f, 30f), new Vector2(0.5f, 1f));
+            xpLevel = UiKit.Txt(xpRt, "Lvl", "POZIOM 1", 22, UiKit.Gold, TextAnchor.MiddleRight).Display().Shadowed(2f, 0.7f);
+            xpLevel.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(-14f, 0f), new Vector2(170f, 30f), new Vector2(1f, 0.5f));
+            var xtrack = UiKit.Img(xpRt, "Track", UiKit.Rounded, new Color(0f, 0f, 0f, 0.6f), true, 1.6f);
+            xtrack.rectTransform.Place(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(560f, 18f));
+            xpFill = MakeFill(xtrack.rectTransform, "Fill", Color.white, out var xfImg);
+            xfImg.Gradient(new Color(0.62f, 0.88f, 1f), new Color(0.38f, 0.32f, 0.95f));
+            UiKit.Img(xtrack.transform, "Frame", UiKit.Frame, new Color(0.7f, 0.8f, 1f, 0.55f), true, 1.6f).rectTransform.Stretch(-1f);
+            xpText = UiKit.Txt(xpRt, "Val", "", 18, UiKit.Parchment, TextAnchor.MiddleLeft).Shadowed(1.5f, 0.7f);
+            xpText.rectTransform.Place(new Vector2(1f, 0.5f), new Vector2(14f, 0f), new Vector2(200f, 30f), new Vector2(0f, 0.5f));
+            xpPick = UiKit.Txt(xpRt, "Pick", "", 19, new Color(0.7f, 1f, 0.62f), TextAnchor.MiddleCenter).Display().Shadowed(1.5f, 0.8f);
+            xpPick.rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0f, -4f), new Vector2(560f, 26f), new Vector2(0.5f, 1f));
+
+            // --- pasek bossa (gora, srodek - pod paskiem doswiadczenia)
             bossRt = UiKit.Rect("BossBar", hud);
-            bossRt.Place(new Vector2(0.5f, 1f), new Vector2(0f, -36f), new Vector2(780f, 74f), new Vector2(0.5f, 1f));
+            bossRt.Place(new Vector2(0.5f, 1f), new Vector2(0f, -84f), new Vector2(780f, 74f), new Vector2(0.5f, 1f));
             bossGroup = bossRt.Group();
             bossGroup.alpha = 0f;
             bossName = UiKit.Txt(bossRt, "Name", "WÓDZ OGRÓW", 28, new Color(1f, 0.78f, 0.62f), TextAnchor.UpperCenter).Display()
@@ -735,7 +755,7 @@ namespace WizardTower
             UiKit.CoinIcon(reroll.transform, 30f).Place(new Vector2(1f, 0.5f), new Vector2(-40f, 0f), new Vector2(30f, 30f));
             var next = UiKit.MakeButton(p, "NASTĘPNA FALA", () => { Deselect(); if (upT > 0.35f && GameManager.I) GameManager.I.CloseShop(); }, new Vector2(420f, 74f), true, 30);
             ((RectTransform)next.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(230f, -392f), new Vector2(420f, 74f));
-            KeyRow(p, -468f, ("1 2 3", "kup ulepszenie"), ("4", "naprawa wieży"), ("R", "losuj ponownie"), ("SPACJA", "następna fala"));
+            KeyRow(p, -468f, ("1 2 3", "wybierz / kup ulepszenie"), ("4", "naprawa wieży"), ("R", "losuj ponownie"), ("SPACJA", "następna fala"));
         }
 
         public void ShowShop()
@@ -770,7 +790,7 @@ namespace WizardTower
             if (!built || !gm || !gm.InShop) return;
             foreach (Transform c in shopCards) Destroy(c.gameObject);
             upAnims.Clear();
-            shopSub.text = "Fala " + gm.Wave + " odparta   ·   kupuj ulepszenia za monety z goblinów";
+            shopSub.text = ShopSubtitle(gm);
             int n = gm.Shop.Count + 1;
             float w = 350f, gap = 40f;
             float x0 = -(n - 1) * (w + gap) * 0.5f;
@@ -786,6 +806,15 @@ namespace WizardTower
             rerollLabel.color = gm.Coins >= gm.RerollPrice ? UiKit.Parchment : new Color(1f, 0.5f, 0.45f);
             if (upT > 0.6f)
                 foreach (var a in upAnims) a.Group().alpha = 1f;
+        }
+
+        /// <summary>Podtytul sklepu (PC i VR): darmowy wybor za nowy poziom albo ile brakuje do nastepnego.</summary>
+        public static string ShopSubtitle(GameManager gm)
+        {
+            if (gm.Picks > 0)
+                return "<color=#A6FF8C>Poziom " + gm.Level + "!</color>   ·   wybierz 1 ulepszenie za darmo" + (gm.Picks > 1 ? "  (wyborów: " + gm.Picks + ")" : "");
+            return "Fala " + gm.Wave + " odparta   ·   darmowe ulepszenie na poziomie " + (gm.Level + 1) +
+                   " (brakuje " + (gm.XpToNext - gm.Xp) + " XP)   ·   albo dokup za monety";
         }
 
         void Hook(UpgradeCard c, System.Func<bool> act)
@@ -1246,7 +1275,7 @@ namespace WizardTower
             goTitle.text = gm.Won ? "ZWYCIĘSTWO!" : "WIEŻA PADŁA";
             goTitle.color = gm.Won ? new Color(1f, 0.85f, 0.4f) : Color.white;
             goStats.text =
-                "Przetrwane fale:  <color=#FFD36B><b>" + gm.WavesCleared + "</b></color>      Rekord:  <b>" + gm.BestWave + "</b>\n" +
+                "Przetrwane fale:  <color=#FFD36B><b>" + gm.WavesCleared + "</b></color>      Rekord:  <b>" + gm.BestWave + "</b>      Poziom:  <b>" + gm.Level + "</b>\n" +
                 "Zebrane monety:  <color=#FFD36B><b>" + gm.CoinsEarned + "</b></color>      Gobliny:  <b>" + gm.Kills + "</b>\n" +
                 "Czas obrony:  <b>" + (t / 60) + ":" + (t % 60).ToString("00") + "</b>      Postać:  <b>" + Heroes.Current.name + "</b>";
             string rec = record ? "NOWY REKORD!" : "";
@@ -1337,7 +1366,23 @@ namespace WizardTower
             }
             else bossGhostV = 1f;
 
-            waveVal.text = Mathf.Max(1, gm.Wave) + "/" + WaveDefs.Total;
+            // doswiadczenie: pasek doplywa plynnie, nowy poziom = blysk
+            if (gm.Level != xpLevelShown)
+            {
+                if (gm.Level > xpLevelShown) xpFlash = 1f;
+                xpLevelShown = gm.Level;
+                xpShown = 0f;
+            }
+            xpShown = Mathf.MoveTowards(xpShown, gm.XpFrac, udt * 1.2f);
+            SetFill(xpFill, xpShown);
+            xpFlash = Mathf.MoveTowards(xpFlash, 0f, udt * 0.8f);
+            xpRt.localScale = Vector3.one * (1f + 0.08f * Mathf.Sin(xpFlash * Mathf.PI));
+            xpLevel.text = "POZIOM " + gm.Level;
+            xpLevel.color = Color.Lerp(UiKit.Gold, Color.white, xpFlash);
+            xpText.text = gm.Xp + " / " + gm.XpToNext + " XP";
+            xpPick.text = gm.Picks <= 0 || gm.InShop ? "" : (gm.Picks > 1 ? gm.Picks + " NOWE ULEPSZENIA" : "NOWE ULEPSZENIE") + " PO FALI!";
+
+            waveVal.text = Mathf.Max(1, gm.Wave) + "<size=32><color=#FFFFFFA0>/" + WaveDefs.Total + "</color></size>";
             goblinVal.text = gm.AliveGoblins.ToString();
             if (gm.Coins != lastScore)
             {

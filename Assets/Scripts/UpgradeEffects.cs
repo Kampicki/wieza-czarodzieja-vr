@@ -52,20 +52,26 @@ namespace WizardTower
                     spiritT += Time.deltaTime;
                     if (spiritT >= up.SpiritInterval)
                     {
-                        var g = Nearest(gm, spirit.transform.position, 55f);
+                        var g = Nearest(gm, spirit.transform.position, 45f);
                         if (g) { SpiritShot(gm, spirit.transform.position, g); spiritT = 0f; }
                     }
                 }
             }
         }
 
+        /// <summary>Tylko gobliny blizej niz tyle od wiezy - katapulta nie rozbija ich przy wylocie jaskini.</summary>
+        const float MeteorRange = 42f;
+
         static Goblin BestCluster(GameManager gm)
         {
             Goblin best = null;
             int bestN = -1;
+            Vector3 c = gm.towerCenter ? gm.towerCenter.position : Vector3.zero;
             foreach (var g in gm.Goblins)
             {
                 if (!g || g.IsDead) continue;
+                Vector3 d = g.transform.position - c;
+                if (d.x * d.x + d.z * d.z > MeteorRange * MeteorRange) continue;
                 int n = 0;
                 foreach (var o in gm.Goblins)
                     if (o && !o.IsDead && (o.transform.position - g.transform.position).sqrMagnitude < 16f) n++;

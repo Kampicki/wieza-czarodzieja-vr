@@ -1,7 +1,7 @@
 # 🏹 Wieża Łucznika (VR + PC)
 
 Gra w Unity: stoisz z łukiem na wieży bramnej zamku o zachodzie słońca, a z jaskiń w górach krętymi ścieżkami nadciągają fale goblinów, które ciskają w mury kamieniami. Na początku jest jedna jaskinia - po każdym pokonanym bossie z ziemi wynurza się kolejna, aż do czterech.
-Naciągasz cięciwę, strzelasz łukiem po balistycznym torze, za gobliny dostajesz **monety**, a po każdej fali wydajesz je w **sklepie**. Grasz jedną z **trzech postaci** z innym łukiem - kolejne odblokowujesz w grze. Cel: przetrwać **30 fal** i pokonać czterech różnych bossów.
+Naciągasz cięciwę, strzelasz łukiem po balistycznym torze, za gobliny zdobywasz **doświadczenie** (nowy poziom = darmowe ulepszenie) i **monety**, które po fali wydajesz w **sklepie**. Grasz jedną z **trzech postaci** z innym łukiem - kolejne odblokowujesz w grze. Cel: przetrwać **30 fal** i pokonać czterech różnych bossów.
 
 Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz cięciwę) albo **na zwykłym komputerze** (mysz + klawiatura). Gra sama wykrywa, czy gogle są podłączone.
 
@@ -54,7 +54,7 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 | Strzał | **puść LPM** - strzała wylatuje w stronę celownika i opada łukiem |
 | Chodzenie po szczycie wieży | **WASD** |
 | Wybór postaci | **GRAJ** → klik w kartę albo **1 / 2 / 3**, **ENTER** = start |
-| Sklep po fali | klik w kartę albo **1 / 2 / 3**, **4** = naprawa wieży, **R** = losuj ponownie, **SPACJA** = następna fala |
+| Sklep po fali | klik w kartę albo **1 / 2 / 3** (wybór za poziom albo zakup), **4** = naprawa wieży, **R** = losuj ponownie, **SPACJA** = następna fala |
 | Pauza | **ESC** |
 | Pomiń samouczek | **TAB** |
 
@@ -64,10 +64,11 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 - Gra ma **30 fal**. Gobliny wychodzą z **jaskiń** i idą do wieży **krętymi ścieżkami** (ok. 65 m). Na starcie otwarta jest **jedna jaskinia**; po każdym bossie (fale 8, 15 i 22) ziemia drży i **wynurza się kolejna** - z nową ścieżką do wieży, więc pod koniec atakują z czterech stron. Przed wylotem otwartej jaskini świeci czerwony słup światła, świecą też ścieżki, którymi idzie fala, a strzałki przy krawędzi ekranu (PC) pokazują wrogów poza kadrem.
 - Każda fala ma swój motyw (np. *Tarczownicy*, *Zwiadowcy*, *Wspinacze*), a nowy rodzaj wroga gra przedstawia przy pierwszym spotkaniu.
 - Strzał w **głowę** = podwójne obrażenia. Kilka goblinów jedną strzałą / wybuchem = **COMBO**.
-- Wrogowie dochodzą stopniowo - patrz tabela niżej. Bossowie mają pasek życia z imieniem.
+- Wrogowie dochodzą stopniowo - patrz tabela niżej. Bossowie mają pasek życia z imieniem. Katapulta i Ognisty Duch nie sięgają wylotów jaskiń - wrogowie muszą najpierw podejść.
 - Wieża nie ma paska HP - jej stan widać **po niej samej**: uszkodzona zaczyna się palić i dymić, a gra ostrzega „Wieża słabnie!”.
-- Za każdego goblina wpadają **monety** (więcej za trudniejszych wrogów i combo), a za przetrwaną falę i pokonanie bossa - premia. Ulepszenia szybko drożeją (każdy poziom ok. 1,5× droższy), a naprawa wieży drożeje z każdą falą, więc monet nie zabraknie na co wydać do końca gry.
-- Po każdej fali otwiera się **sklep**: 3 losowe ulepszenia (każdy kolejny poziom drożeje), **naprawa wieży** (+30 HP), **losowanie** nowej oferty (coraz droższe) i przycisk *Następna fala*. Ulepszenia: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
+- Za każdego goblina rośnie **pasek doświadczenia** u góry ekranu (więcej XP za trudniejszych wrogów i bossów). **Nowy poziom = 1 darmowe ulepszenie** do wybrania po fali (1 z 3 kart); każdy kolejny poziom wymaga więcej XP, więc ulepszeń przybywa powoli (ok. 4 do fali 8, ok. 16 do końca gry).
+- Karty mają **rzadkość**: zwykłe, rzadkie i **epickie** (Salwa, Łańcuch Piorunów, Wybuchowe Groty, Katapulta, Ognisty Duch). Epickie trafiają się rzadko, z wyższym poziomem trochę częściej.
+- Za gobliny wpadają też **monety** (premia za combo, przetrwaną falę i bossa). Po każdej fali otwiera się **sklep**: wybór za nowy poziom, **dokupienie karty** za monety (200, każda następna 2× droższa), **naprawa wieży** (+30 HP, drożeje z falami), **losowanie** nowej oferty i przycisk *Następna fala*. Ulepszenia: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
 - Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). **Nie ma pomocy w celowaniu**: strzała opada, więc z daleka (jaskinie są ok. 60 m od wieży) celuj lekko nad głowę, a do idących - z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
 
 ### Postacie

@@ -49,6 +49,79 @@ public class WavesAndEnemiesTest
         Assert.Greater(lastCount, firstCount * 3, "Fale nie rosna");
     }
 
+    [Test]
+    public void EpicCardsAreRareButGetLessRareWithLevel()
+    {
+        Random.InitState(7);
+        var up = new Upgrades();
+        float EpicShare(int level)
+        {
+            int epic = 0, all = 0;
+            for (int i = 0; i < 3000; i++)
+                foreach (var d in up.Roll(3, level)) { all++; if (d.rarity == Rarity.Epic) epic++; }
+            return (float)epic / all;
+        }
+        float early = EpicShare(1), late = EpicShare(15);
+        Assert.Less(early, 0.2f, "Epickie karty za czeste na starcie: " + early);
+        Assert.Greater(early, 0.03f, "Epickie karty prawie sie nie trafiaja: " + early);
+        Assert.Greater(late, early * 1.4f, "Z poziomem epickie powinny byc czestsze");
+    }
+
+    [UnityTest]
+    public IEnumerator XpLevelsGiveFreePicksAndExtraCardsGetExpensive()
+    {
+        LogAssert.ignoreFailingMessages = true;
+        Heroes.Select(HeroId.Hunter, false);
+        SceneManager.LoadScene("WizardTower");
+        yield return null;
+        yield return null;
+        var gm = GameManager.I;
+        gm.StartGame();
+        if (gm.tutorial && gm.tutorial.Running) gm.tutorial.Cancel();
+        gm.spawner.Stop();
+
+        Assert.AreEqual(1, gm.Level);
+        Assert.AreEqual(0, gm.Picks);
+        Assert.Greater(GameManager.XpNeed(5), GameManager.XpNeed(1), "Kolejne poziomy powinny wymagac wiecej XP");
+
+        // dwa poziomy naraz = dwa darmowe wybory po fali
+        gm.AddXp(GameManager.XpNeed(1) + GameManager.XpNeed(2) + 5);
+        Assert.AreEqual(3, gm.Level);
+        Assert.AreEqual(2, gm.Picks);
+        Assert.AreEqual(5, gm.Xp);
+
+        gm.OpenShop();
+        foreach (var s in gm.Shop) Assert.AreEqual(0, s.price, "Wybor za poziom powinien byc darmowy");
+        int coins = gm.Coins;
+        Assert.IsTrue(gm.Buy(0));
+        Assert.AreEqual(coins, gm.Coins, "Darmowy wybor kosztowal monety");
+        Assert.AreEqual(1, gm.Picks);
+        foreach (var s in gm.Shop) Assert.IsFalse(s.sold, "Po pierwszym wyborze powinny byc nowe karty");
+        Assert.IsTrue(gm.Buy(1));
+        Assert.AreEqual(0, gm.Picks);
+        Assert.AreEqual(2, gm.Up.Total);
+
+        // bez wyboru: karty za monety, kazda kolejna 2x drozsza
+        int p1 = gm.ExtraCardPrice;
+        Assert.AreEqual(p1, gm.Shop[0].price);
+        Assert.IsFalse(gm.Buy(0), "Kupiono bez monet");
+        gm.AddCoins(p1 * 3);
+        coins = gm.Coins;
+        Assert.IsTrue(gm.Buy(0));
+        Assert.AreEqual(coins - p1, gm.Coins);
+        Assert.AreEqual(p1 * 2, gm.ExtraCardPrice);
+        Assert.AreEqual(p1 * 2, gm.Shop[2].price);
+        gm.CloseShop();
+
+        // nowa gra: od poziomu 1
+        gm.ReturnToMenu();
+        gm.StartGame();
+        Assert.AreEqual(1, gm.Level);
+        Assert.AreEqual(0, gm.Xp);
+        Assert.AreEqual(0, gm.Picks);
+        Assert.AreEqual(200, gm.ExtraCardPrice);
+    }
+
     [UnityTest]
     public IEnumerator PathsCavesAndNewEnemiesWork()
     {

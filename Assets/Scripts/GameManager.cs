@@ -60,6 +60,21 @@ namespace WizardTower
         public readonly List<ShopSlot> Shop = new List<ShopSlot>();
         public int RerollPrice { get; private set; } = FirstRerollPrice;
         public bool CanRepair => TowerHp < MaxHp - 0.5f;
+
+        // doswiadczenie: za zabite gobliny; kazdy nowy poziom = 1 darmowy wybor ulepszenia po fali
+        public int Level { get; private set; } = 1;
+        public int Xp { get; private set; }
+        /// <summary>XP potrzebne do nastepnego poziomu (rosnie z kazdym poziomem).</summary>
+        public int XpToNext => XpNeed(Level);
+        public static int XpNeed(int level) => 120 + 140 * level;
+        public float XpFrac => Mathf.Clamp01((float)Xp / XpToNext);
+        /// <summary>Niewykorzystane wybory ulepszen (za nowe poziomy).</summary>
+        public int Picks { get; private set; }
+        /// <summary>Ile kart dokupiono za monety - kazda kolejna 2x drozsza.</summary>
+        public int ExtraBought { get; private set; }
+        public int ExtraCardPrice => 200 << Mathf.Min(ExtraBought, 8);
+        /// <summary>Nowy poziom (numer) - HUD blyska paskiem.</summary>
+        public event System.Action<int> LeveledUp;
         /// <summary>Cos sie zmienilo w sklepie (zakup, losowanie) - karty sie przebudowuja.</summary>
         public event System.Action ShopChanged;
         /// <summary>Monety przybyly (ile) - HUD pokazuje "+N".</summary>
@@ -135,6 +150,10 @@ namespace WizardTower
         void ResetRun()
         {
             Coins = 0;
+            Level = 1;
+            Xp = 0;
+            Picks = 0;
+            ExtraBought = 0;
             CoinsEarned = 0;
             Wave = 0;
             WavesCleared = 0;
@@ -197,7 +216,8 @@ namespace WizardTower
 
         // ---------------------------------------------------------------- sklep
 
-        /// <summary>Po fali: 3 losowe ulepszenia z cenami + naprawa wiezy. Gra czeka, az gracz kliknie "Nastepna fala".</summary>
+        /// <summary>Po fali: 3 losowe ulepszenia (za nowy poziom - wybor za darmo, inaczej drogo za monety) + naprawa wiezy.
+        /// Gra czeka, az gracz kliknie "Nastepna fala".</summary>
         public void OpenShop()
         {
             if (State != GameState.Playing) return;
@@ -217,25 +237,41 @@ namespace WizardTower
         void RollShop()
         {
             Shop.Clear();
-            foreach (var d in Up.Roll(3))
-                Shop.Add(new ShopSlot { def = d, price = Upgrades.Price(d, Up.Level(d.type)) });
+            foreach (var d in Up.Roll(3, Level))
+                Shop.Add(new ShopSlot { def = d });
+            Reprice();
         }
 
-        /// <summary>Kup ulepszenie z miejsca i. False = za malo monet albo juz kupione.</summary>
+        /// <summary>Ceny kart: darmowe, dopoki gracz ma wybory za poziomy; potem cena dokupienia za monety.</summary>
+        void Reprice()
+        {
+            foreach (var s in Shop) if (!s.sold) s.price = Picks > 0 ? 0 : ExtraCardPrice;
+        }
+
+        /// <summary>Wybierz ulepszenie z miejsca i: za darmo (wybor za poziom) albo za monety. False = za malo monet albo juz wziete.</summary>
         public bool Buy(int i)
         {
             if (!InShop || i < 0 || i >= Shop.Count) return false;
             var s = Shop[i];
             if (s.sold) return false;
-            if (Coins < s.price) return Deny();
-            Coins -= s.price;
+            bool free = Picks > 0;
+            if (free) Picks--;
+            else
+            {
+                if (Coins < ExtraCardPrice) return Deny();
+                Coins -= ExtraCardPrice;
+                ExtraBought++;
+            }
             s.sold = true;
             Up.Add(s.def.type);
             if (s.def.type == UpgradeType.Walls) TowerHp = Mathf.Min(MaxHp, TowerHp + 25f);
             Sfx.Play(Sfx.Id.Coin, Pos(), 0.6f, 1f, 0f);
             Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.8f, 1f, 0f);
             string lvl = s.def.max > 1 ? "Poziom " + Up.Level(s.def.type) + " / " + s.def.max : "";
-            if (screen) screen.ShopNote("Kupiono: " + s.def.name + (lvl != "" ? "  (" + lvl + ")" : ""), false);
+            if (screen) screen.ShopNote((free ? "Wybrano: " : "Kupiono: ") + s.def.name + (lvl != "" ? "  (" + lvl + ")" : ""), false);
+            // kolejny wybor za poziom: nowe 3 karty; inaczej reszta kart kosztuje juz monety
+            if (free && Picks > 0) RollShop();
+            else Reprice();
             ShopChanged?.Invoke();
             return true;
         }
@@ -337,12 +373,29 @@ namespace WizardTower
         public void AddKill(int points, Vector3 at)
         {
             Kills++;
+            AddXp(points);
             int coins = Mathf.Max(1, Mathf.RoundToInt(points * 0.2f * Heroes.Current.coinMul));
             AddCoins(coins);
             if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
             if (screen) screen.HitMarker(true);
             Sfx.Play(Sfx.Id.Coin, Pos(), 0.22f, Random.Range(1.1f, 1.3f), 0f);
             if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + coins, new Color(1f, 0.85f, 0.3f), 0.55f);
+        }
+
+        /// <summary>Doswiadczenie (za zabicie = punkty goblina). Pelny pasek = nowy poziom i wybor ulepszenia po fali.</summary>
+        public void AddXp(int n)
+        {
+            if (n <= 0 || State != GameState.Playing) return;
+            Xp += n;
+            while (Xp >= XpToNext)
+            {
+                Xp -= XpToNext;
+                Level++;
+                Picks++;
+                Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.7f, 1.25f, 0f);
+                if (!InShop) Msg("Poziom " + Level + "!", "Po fali wybierzesz nowe ulepszenie", 2.2f);
+                LeveledUp?.Invoke(Level);
+            }
         }
 
         public void AddCombo(int kills, Vector3 at)

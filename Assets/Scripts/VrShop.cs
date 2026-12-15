@@ -217,8 +217,8 @@ namespace WizardTower
             UiKit.Txt(hdr, "Title", "SKLEP", 64, Color.white, TextAnchor.MiddleCenter).Display()
                 .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f)
                 .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -6f), new Vector2(1200f, 86f), new Vector2(0.5f, 1f));
-            string sub = "Fala " + gm.Wave + " odparta   ·   dotknij karty albo ją zestrzel";
-            UiKit.Txt(hdr, "Sub", sub, 28, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f)
+            string sub = ScreenUI.ShopSubtitle(gm);
+            UiKit.Txt(hdr, "Sub", sub, gm.Picks > 0 ? 28 : 23, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f)
                 .rectTransform.Place(new Vector2(0.5f, 1f), new Vector2(0f, -96f), new Vector2(1200f, 40f), new Vector2(0.5f, 1f));
             var coinsRow = UiKit.Rect("Coins", hdr);
             coinsRow.Place(new Vector2(0.5f, 1f), new Vector2(0f, -144f), new Vector2(400f, 60f), new Vector2(0.5f, 1f));

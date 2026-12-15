@@ -10,6 +10,9 @@ namespace WizardTower
     public class HudBoard : MonoBehaviour
     {
         public TextMesh waveText, scoreText;
+        [Tooltip("Pasek doswiadczenia na tablicy (skalowany w osi X) i napis z poziomem")]
+        public Transform xpBar;
+        public TextMesh levelText;
         public TextMesh bigText, subText;
         public GameObject menuInfo;
         public GameObject boardRoot;
@@ -28,7 +31,10 @@ namespace WizardTower
             // tablica: zamiast wyniku sa monety
             var root = boardRoot ? boardRoot.transform : transform;
             foreach (var tm in root.GetComponentsInChildren<TextMesh>(true))
+            {
                 if (tm.text == "WYNIK") tm.text = "MONETY";
+                if (tm.text == "FALA") tm.text = "FALA  (z " + WaveDefs.Total + ")";
+            }
         }
 
         void Update()
@@ -37,7 +43,10 @@ namespace WizardTower
             if (!gm) return;
             if (!controlsBuilt && Platform.Ready && Platform.IsVR) BuildControlsCard();
 
-            if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave + "/" + WaveDefs.Total;
+            if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : Mathf.Max(1, gm.Wave).ToString();
+            if (xpBar) xpBar.localScale = new Vector3(Mathf.Max(0.001f, gm.XpFrac), 1f, 1f);
+            if (levelText)
+                levelText.text = "POZIOM " + gm.Level + "   " + gm.Xp + " / " + gm.XpToNext + " XP" + (gm.Picks > 0 ? "   -   ulepszenie po fali!" : "");
             if (scoreText) scoreText.text = gm.Coins.ToString();
 
             // trafienie w wieze: liczby na tablicy na chwile czerwienieja
