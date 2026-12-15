@@ -30,11 +30,21 @@ namespace WizardTower
         [Header("Balans")]
         public float maxTowerHp = 100f;
 
+        public const int RepairPrice = 30;
+        public const float RepairHp = 30f;
+        const int FirstRerollPrice = 10;
+
         public float TowerHp { get; private set; }
         float hpWarned = 1f;   // ostatni prog ostrzezenia o stanie wiezy
-        public int Score { get; private set; }
+        /// <summary>Monety do wydania w sklepie.</summary>
+        public int Coins { get; private set; }
+        /// <summary>Wszystkie monety zdobyte w tej grze (podsumowanie na koniec).</summary>
+        public int CoinsEarned { get; private set; }
         public int Wave { get; private set; }
-        public int Best { get; private set; }
+        /// <summary>Fale odparte w tej grze.</summary>
+        public int WavesCleared { get; private set; }
+        /// <summary>Rekord: najwiecej odpartych fal (odblokowuje postacie).</summary>
+        public int BestWave => Heroes.BestWave;
         public int Kills { get; private set; }
         public float PlayTime { get; private set; }
         public int AliveGoblins { get { int n = 0; foreach (var g in Goblins) if (g && !g.IsDead) n++; return n; } }
@@ -42,9 +52,22 @@ namespace WizardTower
 
         public float MaxHp => maxTowerHp + Up.ExtraHp;
         public readonly Upgrades Up = new Upgrades();
-        public bool ChoosingUpgrade { get; private set; }
-        public List<UpgradeDef> Offer { get; private set; } = new List<UpgradeDef>();
         public Goblin Boss { get; private set; }
+
+        // sklep miedzy falami
+        public bool InShop { get; private set; }
+        public readonly List<ShopSlot> Shop = new List<ShopSlot>();
+        public int RerollPrice { get; private set; } = FirstRerollPrice;
+        public bool CanRepair => TowerHp < MaxHp - 0.5f;
+        /// <summary>Cos sie zmienilo w sklepie (zakup, losowanie) - karty sie przebudowuja.</summary>
+        public event System.Action ShopChanged;
+        /// <summary>Monety przybyly (ile) - HUD pokazuje "+N".</summary>
+        public event System.Action<int> CoinsGained;
+
+        /// <summary>Postacie odblokowane w tej grze (ekran konca gry).</summary>
+        public readonly List<HeroDef> NewHeroes = new List<HeroDef>();
+        public bool NewRecord { get; private set; }
+        int bestAtStart;
 
         public readonly List<Goblin> Goblins = new List<Goblin>();
         public Tutorial tutorial { get; private set; }
@@ -54,24 +77,25 @@ namespace WizardTower
         void Awake()
         {
             I = this;
-            Best = PlayerPrefs.GetInt("wieza_best", 0);
             TowerHp = maxTowerHp;
             if (!GetComponent<UpgradeEffects>()) gameObject.AddComponent<UpgradeEffects>();
             tutorial = GetComponent<Tutorial>();
             if (!tutorial) tutorial = gameObject.AddComponent<Tutorial>();
             if (!GetComponent<TowerFire>()) gameObject.AddComponent<TowerFire>();
+            if (!GetComponent<VrHeroPanel>()) gameObject.AddComponent<VrHeroPanel>();
         }
 
         void Start()
         {
             Music.Ensure(gameObject);
             Music.Play(Music.Track.Menu);
+            Heroes.ApplyToBows();
             if (hud) hud.ShowMenu();
         }
 
         void Update()
         {
-            if (State == GameState.Playing && !ChoosingUpgrade) PlayTime += Time.deltaTime;
+            if (State == GameState.Playing && !InShop) PlayTime += Time.deltaTime;
         }
 
         public void StartGame()
@@ -82,15 +106,15 @@ namespace WizardTower
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
             Up.Reset();
-            UpgradeOrb.HideAll();
-            ChoosingUpgrade = false;
+            CloseShopUi();
+            InShop = false;
             Boss = null;
-            Score = 0;
-            Wave = 0;
-            Kills = 0;
-            PlayTime = 0f;
+            ResetRun();
             TowerHp = MaxHp;
-            hpWarned = 1f;
+            NewHeroes.Clear();
+            NewRecord = false;
+            bestAtStart = Heroes.BestWave;
+            Heroes.ApplyToBows();
             State = GameState.Playing;
             if (startOrb) startOrb.Hide();
             Sfx.Play(Sfx.Id.Start, Pos(), 0.8f, 1f, 0f);
@@ -105,16 +129,24 @@ namespace WizardTower
             else BeginWaves(false);
         }
 
+        void ResetRun()
+        {
+            Coins = 0;
+            CoinsEarned = 0;
+            Wave = 0;
+            WavesCleared = 0;
+            Kills = 0;
+            PlayTime = 0f;
+            hpWarned = 1f;
+        }
+
         /// <summary>Po samouczku (albo od razu): czysty start i pierwsza fala.</summary>
         public void BeginWaves(bool skipped)
         {
             if (State != GameState.Playing) return;
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
-            Score = 0;
-            Kills = 0;
-            PlayTime = 0f;
-            hpWarned = 1f;
+            ResetRun();
             TowerHp = MaxHp;
             spawner.Begin();
         }
@@ -129,41 +161,125 @@ namespace WizardTower
 
         public void OnWaveCleared(int wave)
         {
-            int bonus = 25 * wave;
-            Score += bonus;
+            WavesCleared = wave;
+            int bonus = 10 + 5 * wave;
+            AddCoins(bonus);
             Sfx.Play(Sfx.Id.WaveClear, Pos(), 0.8f, 1f, 0f);
-            Msg("Fala odparta!", "+" + bonus + " pkt", 2f);
+            if (wave > bestAtStart) NewRecord = true;
+            var fresh = Heroes.RecordWave(wave);
+            NewHeroes.AddRange(fresh);
+            string sub = "+" + bonus + " monet";
+            if (fresh.Count > 0)
+            {
+                sub += "   ·   Nowa postać: " + fresh[0].name + "!";
+                Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.7f, 1.3f, 0f);
+            }
+            Msg("Fala odparta!", sub, fresh.Count > 0 ? 3f : 2f);
         }
 
-        // ---------------------------------------------------------------- ulepszenia
+        // ---------------------------------------------------------------- monety
 
-        public void OfferUpgrades()
+        public void AddCoins(int n)
+        {
+            if (n <= 0) return;
+            Coins += n;
+            CoinsEarned += n;
+            CoinsGained?.Invoke(n);
+        }
+
+        // ---------------------------------------------------------------- sklep
+
+        /// <summary>Po fali: 3 losowe ulepszenia z cenami + naprawa wiezy. Gra czeka, az gracz kliknie "Nastepna fala".</summary>
+        public void OpenShop()
         {
             if (State != GameState.Playing) return;
-            Offer = Up.Roll(3);
-            if (Offer.Count == 0) return;
-            ChoosingUpgrade = true;
+            RollShop();
+            RerollPrice = FirstRerollPrice;
+            InShop = true;
             Sfx.Play(Sfx.Id.UpgradeShow, Pos(), 0.8f, 1f, 0f);
             if (Platform.IsVR)
             {
                 var cam = Camera.main;
                 Vector3 head = cam ? cam.transform.position : Vector3.up * 10.6f;
-                UpgradeOrb.ShowChoices(Offer, head, cam ? cam.transform.forward : Vector3.forward);
+                VrShop.Show(head, cam ? cam.transform.forward : Vector3.forward);
             }
-            if (screen) screen.ShowUpgrades(Offer);
+            if (screen) screen.ShowShop();
         }
 
-        public void ChooseUpgrade(UpgradeType t)
+        void RollShop()
         {
-            if (!ChoosingUpgrade) return;
-            ChoosingUpgrade = false;
-            Up.Add(t);
-            if (t == UpgradeType.Walls) TowerHp = Mathf.Min(MaxHp, TowerHp + 25f);
-            UpgradeOrb.HideAll();
-            var d = Upgrades.Def(t);
-            Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.9f, 1f, 0f);
-            if (screen) screen.HideUpgrades();
-            Msg(d.name, d.max > 1 ? "Poziom " + Up.Level(t) + " / " + d.max : "", 2f);
+            Shop.Clear();
+            foreach (var d in Up.Roll(3))
+                Shop.Add(new ShopSlot { def = d, price = Upgrades.Price(d, Up.Level(d.type)) });
+        }
+
+        /// <summary>Kup ulepszenie z miejsca i. False = za malo monet albo juz kupione.</summary>
+        public bool Buy(int i)
+        {
+            if (!InShop || i < 0 || i >= Shop.Count) return false;
+            var s = Shop[i];
+            if (s.sold) return false;
+            if (Coins < s.price) return Deny();
+            Coins -= s.price;
+            s.sold = true;
+            Up.Add(s.def.type);
+            if (s.def.type == UpgradeType.Walls) TowerHp = Mathf.Min(MaxHp, TowerHp + 25f);
+            Sfx.Play(Sfx.Id.Coin, Pos(), 0.6f, 1f, 0f);
+            Sfx.Play(Sfx.Id.Upgrade, Pos(), 0.8f, 1f, 0f);
+            string lvl = s.def.max > 1 ? "Poziom " + Up.Level(s.def.type) + " / " + s.def.max : "";
+            if (screen) screen.ShopNote("Kupiono: " + s.def.name + (lvl != "" ? "  (" + lvl + ")" : ""), false);
+            ShopChanged?.Invoke();
+            return true;
+        }
+
+        public bool BuyRepair()
+        {
+            if (!InShop || !CanRepair) return false;
+            if (Coins < RepairPrice) return Deny();
+            Coins -= RepairPrice;
+            TowerHp = Mathf.Min(MaxHp, TowerHp + RepairHp);
+            Sfx.Play(Sfx.Id.Coin, Pos(), 0.6f, 1f, 0f);
+            Sfx.Play(Sfx.Id.TowerHit, Pos(), 0.25f, 1.6f, 0f);
+            if (screen) screen.ShopNote("Mury naprawione: " + Mathf.RoundToInt(100f * TowerHp / MaxHp) + "%", false);
+            ShopChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>Nowe 3 ulepszenia za monety (kazde losowanie drozsze).</summary>
+        public bool Reroll()
+        {
+            if (!InShop) return false;
+            if (Coins < RerollPrice) return Deny();
+            Coins -= RerollPrice;
+            RerollPrice += 10;
+            RollShop();
+            Sfx.Play(Sfx.Id.UpgradeShow, Pos(), 0.6f, 1.2f, 0f);
+            ShopChanged?.Invoke();
+            return true;
+        }
+
+        bool Deny()
+        {
+            Sfx.Play(Sfx.Id.UiClick, Pos(), 0.7f, 0.55f, 0f);
+            if (screen) screen.ShopNote("Za mało monet!", true);
+            if (Platform.IsVR) Haptics.Pulse(0.15f, 0.05f);
+            ShopChanged?.Invoke();
+            return false;
+        }
+
+        /// <summary>"Nastepna fala" - zamyka sklep.</summary>
+        public void CloseShop()
+        {
+            if (!InShop) return;
+            InShop = false;
+            CloseShopUi();
+            Sfx.Play(Sfx.Id.UiClick, Pos(), 0.8f, 1f, 0f);
+        }
+
+        void CloseShopUi()
+        {
+            VrShop.Hide();
+            if (screen) screen.HideShop();
         }
 
         // ---------------------------------------------------------------- boss
@@ -179,28 +295,31 @@ namespace WizardTower
         {
             if (Boss != g) return;
             Boss = null;
-            Score += 200;
+            AddCoins(50);
             Music.Play(Music.Track.Battle);
-            Msg("Wódz pokonany!", "+200 pkt", 2.5f);
+            Msg("Wódz pokonany!", "+50 monet", 2.5f);
         }
 
-        // ---------------------------------------------------------------- punkty i obrazenia
+        // ---------------------------------------------------------------- monety za gobliny i obrazenia
 
+        /// <summary>Goblin pokonany: monety (polowa punktow goblina, lowca dostaje wiecej).</summary>
         public void AddKill(int points, Vector3 at)
         {
             Kills++;
-            Score += points;
+            int coins = Mathf.Max(1, Mathf.RoundToInt(points * 0.5f * Heroes.Current.coinMul));
+            AddCoins(coins);
             if (Up.LeechHp > 0f && State == GameState.Playing) TowerHp = Mathf.Min(MaxHp, TowerHp + Up.LeechHp);
             if (screen) screen.HitMarker(true);
-            if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + points, new Color(1f, 0.85f, 0.3f), 0.55f);
+            Sfx.Play(Sfx.Id.Coin, Pos(), 0.22f, Random.Range(1.1f, 1.3f), 0f);
+            if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 1.6f, "+" + coins, new Color(1f, 0.85f, 0.3f), 0.55f);
         }
 
         public void AddCombo(int kills, Vector3 at)
         {
-            int bonus = kills * kills * 5;
-            Score += bonus;
+            int bonus = kills * kills * 2;
+            AddCoins(bonus);
             if (screen) screen.Combo(kills, bonus);
-            if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!", new Color(1f, 0.4f, 0.9f), 1.1f);
+            if (Platform.IsVR) FloatingText.Spawn(at + Vector3.up * 3f, "COMBO x" + kills + "!  +" + bonus, new Color(1f, 0.4f, 0.9f), 1.1f);
         }
 
         /// <summary>Kazde trafienie strzala: czerwony celownik (PC), drgniecie kontrolerow (VR), krotkie zamrozenie przy zabiciu.</summary>
@@ -255,21 +374,14 @@ namespace WizardTower
         void GameOver()
         {
             State = GameState.GameOver;
-            ChoosingUpgrade = false;
-            UpgradeOrb.HideAll();
+            InShop = false;
+            CloseShopUi();
             spawner.Stop();
             foreach (var g in Goblins) if (g) g.Celebrate();
-            bool record = Score > Best;
-            if (record)
-            {
-                Best = Score;
-                PlayerPrefs.SetInt("wieza_best", Best);
-                PlayerPrefs.Save();
-            }
             Music.Play(Music.Track.None);
             Sfx.Play(Sfx.Id.GameOver, Pos(), 1f, 0.8f, 0f);
-            if (hud) hud.ShowGameOver(record);
-            if (screen) screen.ShowGameOver(record);
+            if (hud) hud.ShowGameOver(NewRecord);
+            if (screen) screen.ShowGameOver(NewRecord);
             if (Platform.IsVR) StartCoroutine(ShowOrbLater());
         }
 
@@ -293,8 +405,8 @@ namespace WizardTower
             spawner.Stop();
             foreach (var g in Goblins.ToArray()) if (g) g.Vanish();
             Goblins.Clear();
-            UpgradeOrb.HideAll();
-            ChoosingUpgrade = false;
+            InShop = false;
+            CloseShopUi();
             Boss = null;
             Up.Reset();
             State = GameState.Menu;

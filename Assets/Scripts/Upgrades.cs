@@ -16,10 +16,20 @@ namespace WizardTower
         public Color color;
         public System.Func<int, string> desc;   // opis poziomu, ktory dostaniesz
         public float weight = 1f;
+        /// <summary>Cena pierwszego poziomu w sklepie (kazdy kolejny drozej).</summary>
+        public int cost = 40;
+    }
+
+    /// <summary>Miejsce w sklepie miedzy falami: ulepszenie z cena, po kupieniu "sprzedane".</summary>
+    public class ShopSlot
+    {
+        public UpgradeDef def;
+        public int price;
+        public bool sold;
     }
 
     /// <summary>
-    /// Ulepszenia wybierane po kazdej fali (3 losowe karty). Trzyma poziomy i liczy z nich statystyki.
+    /// Ulepszenia kupowane za monety w sklepie po kazdej fali. Trzyma poziomy i liczy z nich statystyki.
     /// </summary>
     public class Upgrades
     {
@@ -35,23 +45,23 @@ namespace WizardTower
                 desc = l => "Strzała <b>przebija</b> " + l + (l == 1 ? " goblina" : " gobliny") + "\ni leci dalej." },
             new UpgradeDef { type = UpgradeType.Headshot, name = "Sokole Oko", max = 3, color = new Color(0.95f, 0.3f, 0.3f),
                 desc = l => "Trafienie <b>w głowę</b> zadaje\nx" + HeadFor(l).ToString("0.##") + " obrażeń (zwykle x2)." },
-            new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 4, color = new Color(0.75f, 0.72f, 0.65f),
+            new UpgradeDef { type = UpgradeType.Walls, name = "Kamienne Mury", max = 4, color = new Color(0.75f, 0.72f, 0.65f), cost = 35,
                 desc = l => "<b>Wzmacnia mury</b> wieży\ni naprawia uszkodzenia." },
-            new UpgradeDef { type = UpgradeType.Multishot, name = "Salwa", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f,
+            new UpgradeDef { type = UpgradeType.Multishot, name = "Salwa", max = 2, color = new Color(1f, 0.35f, 0.25f), weight = 1.3f, cost = 60,
                 desc = l => "Wypuszczasz <b>" + (1 + 2 * l) + (l == 1 ? " strzały" : " strzał") + "</b> naraz\n(boczne słabsze)." },
-            new UpgradeDef { type = UpgradeType.Chain, name = "Łańcuch Piorunów", max = 3, color = new Color(0.55f, 0.85f, 1f), weight = 1.3f,
+            new UpgradeDef { type = UpgradeType.Chain, name = "Łańcuch Piorunów", max = 3, color = new Color(0.55f, 0.85f, 1f), weight = 1.3f, cost = 50,
                 desc = l => "Trafienie przeskakuje piorunem\nna <b>" + (l + 1) + "</b> kolejne gobliny." },
             new UpgradeDef { type = UpgradeType.Burn, name = "Ogniste Strzały", max = 3, color = new Color(1f, 0.25f, 0.1f), weight = 1.2f,
                 desc = l => "Trafione gobliny <b>płoną</b> przez 3 s\n(" + BurnDpsFor(l).ToString("0.0") + " obrażeń/s)." },
             new UpgradeDef { type = UpgradeType.Frost, name = "Lodowe Strzały", max = 3, color = new Color(0.6f, 0.9f, 1f), weight = 1.1f,
                 desc = l => "Trafienie <b>spowalnia</b> gobliny\no " + Mathf.RoundToInt(FrostFor(l) * 100f) + "% na 3 s." },
-            new UpgradeDef { type = UpgradeType.Meteor, name = "Katapulta", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f,
+            new UpgradeDef { type = UpgradeType.Meteor, name = "Katapulta", max = 3, color = new Color(1f, 0.55f, 0.1f), weight = 1.2f, cost = 50,
                 desc = l => "Co <b>" + MeteorFor(l) + " s</b> płonący głaz\nspada na gobliny." },
             new UpgradeDef { type = UpgradeType.Crit, name = "Szczęśliwy Strzał", max = 3, color = new Color(1f, 0.85f, 0.3f),
                 desc = l => "<b>" + l * 12 + "%</b> szans na trafienie\nkrytyczne (x2,5 obrażeń)." },
-            new UpgradeDef { type = UpgradeType.Leech, name = "Wampiryzm", max = 3, color = new Color(0.9f, 0.15f, 0.3f),
+            new UpgradeDef { type = UpgradeType.Leech, name = "Wampiryzm", max = 3, color = new Color(0.9f, 0.15f, 0.3f), cost = 35,
                 desc = l => "Każdy pokonany goblin\n<b>naprawia</b> trochę wieżę." },
-            new UpgradeDef { type = UpgradeType.Spirit, name = "Ognisty Duch", max = 3, color = new Color(1f, 0.5f, 0.2f), weight = 1.2f,
+            new UpgradeDef { type = UpgradeType.Spirit, name = "Ognisty Duch", max = 3, color = new Color(1f, 0.5f, 0.2f), weight = 1.2f, cost = 55,
                 desc = l => l == 1 ? "Duch ognia krąży nad wieżą\ni <b>sam strzela</b> w gobliny." : "Duch strzela <b>częściej</b>\n(co " + SpiritFor(l).ToString("0.0") + " s)." },
         };
 
@@ -60,6 +70,9 @@ namespace WizardTower
             foreach (var d in All) if (d.type == t) return d;
             return null;
         }
+
+        /// <summary>Cena w sklepie: pierwszy poziom = cost, kazdy kolejny +30 monet.</summary>
+        public static int Price(UpgradeDef d, int haveLevel) => d.cost + 30 * haveLevel;
 
         readonly int[] levels = new int[System.Enum.GetValues(typeof(UpgradeType)).Length];
 

@@ -98,8 +98,8 @@ namespace WizardTower
                 dead = 0;
                 foreach (var d in dummies) if (!d || d.IsDead) dead++;
                 Show(2, "Zestrzel gobliny",
-                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.",
-                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.",
+                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nZ daleka celuj " + K("lekko nad głowę") + " - strzała opada.",
+                    "Strzał w " + K("głowę") + " zadaje podwójne obrażenia.\nZ daleka celuj " + K("lekko nad głowę") + " - strzała opada.",
                     dead + " / " + dummies.Count);
                 yield return new WaitForSeconds(0.15f);
             }
@@ -113,8 +113,8 @@ namespace WizardTower
 
             // 4. gotowy
             Show(4, "Powodzenia!",
-                "Po każdej fali wybierzesz " + K("ulepszenie") + ".",
-                "Po każdej fali wybierzesz " + K("ulepszenie") + ".");
+                "Za gobliny dostajesz " + K("monety") + " - wydasz je w sklepie po fali.",
+                "Za gobliny dostajesz " + K("monety") + " - wydasz je w sklepie po fali.");
             yield return new WaitForSeconds(3f);
             Finish(false);
         }

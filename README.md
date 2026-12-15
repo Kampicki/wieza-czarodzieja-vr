@@ -1,7 +1,7 @@
 # 🏹 Wieża Łucznika (VR + PC)
 
 Gra w Unity: stoisz z łukiem na wieży bramnej zamku o zachodzie słońca, a z jaskiń w górach wychodzą fale goblinów, które ciskają w mury kamieniami. Między ścieżkami stoją ich obozy oblężnicze z katapultami.
-Naciągasz cięciwę, strzelasz, a po każdej fali wybierasz ulepszenie. Wieża ma przetrwać jak najdłużej.
+Naciągasz cięciwę, strzelasz łukiem po balistycznym torze, za gobliny dostajesz **monety**, a po każdej fali wydajesz je w **sklepie**. Grasz jedną z **trzech postaci** z innym łukiem - kolejne odblokowujesz w grze. Wieża ma przetrwać jak najdłużej.
 
 Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz cięciwę) albo **na zwykłym komputerze** (mysz + klawiatura). Gra sama wykrywa, czy gogle są podłączone.
 
@@ -12,15 +12,17 @@ Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz ci
 | | |
 |---|---|
 | ![Menu główne](Docs/pc_menu.png) | ![Samouczek](Docs/pc_samouczek.png) |
-| ![Ulepszenia](Docs/pc_ulepszenia.png) | ![Koniec gry](Docs/pc_koniec.png) |
+| ![Wybór postaci](Docs/pc_postacie.png) | ![Sklep między falami](Docs/pc_sklep.png) |
+| ![Koniec gry](Docs/pc_koniec.png) | ![Jak grać](Docs/pc_jak_grac.png) |
 | ![Zamek](Docs/pc_zamek.png) | ![Jaskinia goblinów](Docs/pc_jaskinia.png) |
 
 **Widok z gogli VR**
 
 | | |
 |---|---|
-| ![Naciągnięty łuk w VR](Docs/vr_luk.png) | ![Karty ulepszeń w VR](Docs/vr_ulepszenia.png) |
-| ![Tablica na wieży](Docs/vr_tablica.png) | ![Płonąca wieża](Docs/vr_wieza_plonie.png) |
+| ![Naciągnięty łuk w VR](Docs/vr_luk.png) | ![Sklep w VR](Docs/vr_sklep.png) |
+| ![Wybór postaci w VR](Docs/vr_postacie.png) | ![Tablica na wieży](Docs/vr_tablica.png) |
+| ![Płonąca wieża](Docs/vr_wieza_plonie.png) | |
 
 ## Sterowanie
 
@@ -33,8 +35,9 @@ Grać można **w goglach VR** (jedną ręką trzymasz łuk, drugą naciągasz ci
 | Strzał | odciągnij rękę do siebie i **puść** - im mocniej naciągniesz, tym szybciej i dalej leci strzała |
 | Anuluj strzał | puść, zanim naciągniesz, albo odsuń rękę daleko od łuku |
 | Obrót | prawa gałka (snap turn) |
+| Wybór postaci | w menu dotknij jednej z trzech kart po lewej |
 | Start / restart | dotknij fioletowej kuli albo ją zestrzel |
-| Ulepszenie po fali | dotknij jednej z trzech kart albo ją zestrzel |
+| Sklep po fali | dotknij karty, żeby kupić (albo ją zestrzel); niżej przyciski **LOSUJ** i **NASTĘPNA FALA** |
 | Pauza | **MENU** (lewy kontroler), w pauzie **B** = menu główne |
 | Pomiń samouczek | **B** albo **Y** |
 
@@ -46,9 +49,10 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 |---|---|
 | Rozglądanie się / celowanie | **Mysz** |
 | Naciągnij łuk | **LPM** przytrzymaj (pierścień wokół celownika pokazuje naciąg) |
-| Strzał | **puść LPM** - strzała leci w celownik |
+| Strzał | **puść LPM** - strzała wylatuje w stronę celownika i opada łukiem |
 | Chodzenie po szczycie wieży | **WASD** |
-| Ulepszenie po fali | klik w kartę albo **1 / 2 / 3** |
+| Wybór postaci | **GRAJ** → klik w kartę albo **1 / 2 / 3**, **ENTER** = start |
+| Sklep po fali | klik w kartę albo **1 / 2 / 3**, **4** = naprawa wieży, **R** = losuj ponownie, **SPACJA** = następna fala |
 | Pauza | **ESC** |
 | Pomiń samouczek | **TAB** |
 
@@ -59,7 +63,19 @@ Kto gra na siedząco, dostaje automatycznie podniesiony widok, żeby widzieć po
 - Strzał w **głowę** = podwójne obrażenia. Kilka goblinów jedną strzałą / wybuchem = **COMBO**.
 - Co 3. fala idą **brutale**, od 2. fali **bombowce** (zestrzel je, zanim wybuchną pod murem), co 5. fala **Wódz Ogrów** z paskiem życia.
 - Wieża nie ma paska HP - jej stan widać **po niej samej**: uszkodzona zaczyna się palić i dymić, a gra ostrzega „Wieża słabnie!”.
-- Po każdej fali jedno z 3 losowych **ulepszeń**: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
+- Za każdego goblina wpadają **monety** (więcej za trudniejszych wrogów i combo), a za przetrwaną falę i pokonanie Wodza Ogrów - premia.
+- Po każdej fali otwiera się **sklep**: 3 losowe ulepszenia (każdy kolejny poziom drożeje), **naprawa wieży** (+30 HP), **losowanie** nowej oferty (coraz droższe) i przycisk *Następna fala*. Ulepszenia: Ostre Groty, Wybuchowe Groty, Szybki Naciąg, Przebicie, Sokole Oko, Kamienne Mury, Salwa, Łańcuch Piorunów, Ogniste Strzały, Lodowe Strzały, Katapulta, Szczęśliwy Strzał, Wampiryzm, Ognisty Duch.
+- Strzała leci **łukiem** (grawitacja) i zostawia wyraźną smugę w kolorze postaci (albo magii z ulepszeń). **Nie ma pomocy w celowaniu**: strzała opada, więc z daleka (gobliny wychodzą z jaskiń ok. 50 m od wieży) celuj lekko nad głowę, a do idących - z wyprzedzeniem. Słabo naciągnięty łuk wyrzuca strzałę wyraźnym łukiem, pełny naciąg = szybki, płaski strzał. Elfka strzela najbardziej płasko, strzały Krasnoluda opadają najmocniej.
+
+### Postacie
+
+| Postać | Łuk | Cecha | Jak odblokować |
+|---|---|---|---|
+| **Łowca** | Łuk myśliwski - zrównoważony | +25% monet | od początku |
+| **Elfka** | Długi łuk elfów - szybki naciąg, płaski tor, słabsze strzały | każda strzała przebija 1 goblina | przetrwaj 3 fale |
+| **Krasnolud** | Ciężki łuk bojowy - wolny naciąg, mocno opada, ogromne obrażenia | strzały wybuchają przy trafieniu | pokonaj Wodza Ogrów (fala 5) |
+
+Rekord fal i wybrana postać zapisują się między uruchomieniami gry.
 
 ## Wymagania
 
@@ -102,9 +118,9 @@ Wszystko jest generowane skryptami, więc łatwo to zmieniać:
 |---|---|
 | Modele 3D (lowpoly): wieża, zamek (mury, baszty, donżon, chaty), jaskinia, obóz goblinów (namioty, palisada, katapulta, sztandary), łuk, strzała, gobliny, drzewa, trawa itd. | `Blender/build_models.py` → `Assets/Models/*.fbx`, plus `Blender/Models.blend` |
 | Scena, materiały, efekty, URP (SSAO, bloom, cienie), OpenXR, rig VR | `Assets/Editor/WizardTowerBuilder.cs` (menu **Wieża → Zbuduj wszystko**) |
-| Interfejs PC (menu, HUD, samouczek, pauza, ustawienia) | `Assets/Scripts/ScreenUI.cs` + `UiKit.cs`: budowany w kodzie, grafiki UI generowane proceduralnie |
+| Interfejs PC (menu, HUD, wybór postaci, sklep, samouczek, pauza, ustawienia) | `Assets/Scripts/ScreenUI.cs` + `UiKit.cs`: budowany w kodzie, grafiki UI generowane proceduralnie |
 | Logika gry | `Assets/Scripts/` |
-| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, ulepszenie, pauza) - *Window → General → Test Runner* |
+| Testy automatyczne (PlayMode) | `Assets/Tests/GameplaySmokeTest.cs` (pętla gry), `Assets/Tests/VrControlsTest.cs` (VR bez gogli: start dotykiem, naciąg, strzał, anulowanie, zakup w sklepie, pauza) - *Window → General → Test Runner* |
 
 ### Przebudowanie modeli z Blendera
 
@@ -117,16 +133,19 @@ Potem w Unity: **Wieża → Zbuduj wszystko**.
 ### Skrypty gry
 
 - `Platform`: wykrywa gogle, włącza tryb VR albo PC
-- `Bow` / `Arrow`: łuk (VR: chwyt cięciwy drugą ręką, naciąg, łuk ustawia się w linii strzały; PC: celownik z kompensacją opadania), lot strzały, trafienia w głowę, wbijanie się, efekty ulepszeń
+- `Bow` / `Arrow`: łuk (VR: chwyt cięciwy drugą ręką, naciąg, łuk ustawia się w linii strzały; PC: strzał w stronę celownika), lot strzały, trafienia w głowę, wbijanie się, efekty ulepszeń
 - `VrControls`: przyciski gogli (pauza, pominięcie samouczka), automatyczna wysokość dla grających na siedząco
 - `PcPlayer`: sterowanie myszą i klawiaturą, kamera menu, przelot na wieżę, łuk w kadrze
 - `ScreenUI` / `UiKit` / `UIHover` / `UIGradient`: menu, HUD, samouczek, strzałki do wrogów, pauza, ustawienia
 - `Tutorial`: samouczek przed pierwszą falą (PC i VR)
-- `GameManager`: stan gry, wieża, punkty, rekord (PlayerPrefs), ulepszenia
+- `GameManager`: stan gry, wieża, monety, sklep, rekord fal (PlayerPrefs)
+- `Heroes`: trzy postacie z różnymi łukami (statystyki, wygląd łuku, odblokowanie)
 - `TowerFire`: ogień i dym na uszkodzonej wieży zamiast paska HP
 - `WaveSpawner` / `PathMarkers`: fale goblinów z trzech jaskiń, świecące słupy i strzałki na ścieżkach
 - `Goblin` + `ThrownRock`: chodzenie, rzut kamieniem w wieżę, animacja proceduralna, ragdoll po śmierci
-- `Upgrades` / `UpgradeEffects` / `UpgradeOrb`: ulepszenia, ich efekty i wybór w VR
+- `Upgrades` / `UpgradeEffects`: ulepszenia, ceny i ich efekty
+- `VrShop` / `ShopButton` / `VrHeroPanel`: sklep i wybór postaci w VR (karty do dotknięcia albo zestrzelenia)
+- `UiCards`: karty ulepszeń i postaci (PC i VR)
 - `Vegetation`: rozsiewa ~5700 kępek trawy, kwiatów i krzaków przy starcie i łączy je w kilka dużych siatek
 - `HudBoard`: tablica na wieży i duże napisy w świecie (VR)
 

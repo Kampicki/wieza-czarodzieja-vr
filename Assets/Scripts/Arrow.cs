@@ -13,9 +13,9 @@ namespace WizardTower
     {
         public float length = 0.78f;
         public float radius = 0.06f;
-        public float gravityScale = 0.55f;
+        [Tooltip("Grawitacja strzaly: przy pelnym naciagu z ~50 m trzeba mierzyc lekko nad glowe goblina, slabo naciagnieta leci wyraznym lukiem")]
+        public float gravityScale = 0.22f;
         public float life = 7f;
-        public float homingDegPerSec = 28f;
         public TrailRenderer trail;
         public Light glow;
 
@@ -23,10 +23,10 @@ namespace WizardTower
         public static int Fired;
 
         Vector3 vel;
-        float power, dmgMul = 1f, age;
+        float power, dmgMul = 1f, age, gravMul = 1f;
+        HeroDef hero;
         int pierceLeft, kills;
         bool flying, done;
-        Goblin homing;
         readonly HashSet<Goblin> hitSet = new HashSet<Goblin>();
 
         public bool Flying => flying;
@@ -35,20 +35,32 @@ namespace WizardTower
         static readonly Color FireCol = new Color(1f, 0.45f, 0.1f), IceCol = new Color(0.5f, 0.85f, 1f),
             BoltCol = new Color(0.65f, 0.75f, 1f), PlainCol = new Color(1f, 0.95f, 0.85f);
 
+        /// <summary>Predkosc wylotu, z ktora strzala trafi w punkt 'to' poruszajacy sie z 'targetVel'
+        /// (poprawka na opadanie i ruch celu). Tylko dla testow i zrzutow ekranu - w grze nie ma pomocy w celowaniu.</summary>
+        public Vector3 SolveHit(Vector3 from, Vector3 to, Vector3 targetVel, float speed)
+        {
+            Vector3 aim = to;
+            for (int i = 0; i < 2; i++) aim = to + targetVel * ((aim - from).magnitude / speed);
+            Vector3 d = aim - from;
+            float t = Mathf.Max(0.03f, d.magnitude / speed);
+            return d / t - 0.5f * Physics.gravity * gravityScale * Heroes.Current.gravity * t;
+        }
+
         /// <summary>Wystrzal. velocity = predkosc grotu, power 0..1 = sila naciagniecia.</summary>
-        public void Launch(Vector3 velocity, float power01, float damageMul = 1f, Goblin target = null)
+        public void Launch(Vector3 velocity, float power01, float damageMul = 1f)
         {
             transform.SetParent(null, true);
             vel = velocity;
             power = Mathf.Clamp01(power01);
             dmgMul = damageMul;
-            homing = target;
             flying = true;
             age = 0f;
             Fired++;
             var gm = GameManager.I;
             var up = gm ? gm.Up : null;
-            pierceLeft = up != null ? up.Pierce : 0;
+            hero = Heroes.Current;
+            gravMul = hero.gravity;
+            pierceLeft = (up != null ? up.Pierce : 0) + hero.pierce;
             if (vel.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(vel);
 
             Color c = PlainCol;
@@ -58,18 +70,25 @@ namespace WizardTower
                 else if (up.FrostSlow > 0f) c = IceCol;
                 else if (up.ChainTargets > 0) c = BoltCol;
             }
+            bool magic = c != PlainCol;
             if (trail)
             {
+                // wyrazna smuga w kolorze postaci (albo magii z ulepszen): widac caly luk lotu
+                Color tc = magic ? c : hero.trail;
                 trail.Clear();
                 trail.emitting = true;
-                bool magic = c != PlainCol;
-                trail.startColor = new Color(c.r, c.g, c.b, magic ? 0.9f : 0.35f);
-                trail.endColor = new Color(c.r, c.g, c.b, 0f);
-                trail.widthMultiplier = magic ? 1.6f : 1f;
+                trail.time = magic ? 0.85f : 0.7f;
+                trail.minVertexDistance = 0.12f;
+                trail.widthMultiplier = magic ? 0.13f : 0.1f;
+                var grad = new Gradient();
+                grad.SetKeys(
+                    new[] { new GradientColorKey(Color.Lerp(tc, Color.white, 0.35f), 0f), new GradientColorKey(tc, 0.4f), new GradientColorKey(tc, 1f) },
+                    new[] { new GradientAlphaKey(magic ? 1f : 0.85f, 0f), new GradientAlphaKey(magic ? 0.6f : 0.45f, 0.35f), new GradientAlphaKey(0f, 1f) });
+                trail.colorGradient = grad;
             }
             if (glow)
             {
-                glow.enabled = c != PlainCol;
+                glow.enabled = magic;
                 glow.color = c;
             }
         }
@@ -85,12 +104,7 @@ namespace WizardTower
                 return;
             }
 
-            if (homing && !homing.IsDead && age > 0.04f)
-            {
-                Vector3 want = (homing.AimPoint - Tip).normalized * vel.magnitude;
-                vel = Vector3.RotateTowards(vel, want, Mathf.Deg2Rad * homingDegPerSec * dt, 0f);
-            }
-            vel += Physics.gravity * gravityScale * dt;
+            vel += Physics.gravity * gravityScale * gravMul * dt;
 
             Vector3 step = vel * dt;
             float dist = step.magnitude;
@@ -146,16 +160,15 @@ namespace WizardTower
                 Finish();
                 return true;
             }
-            var uo = col.GetComponentInParent<UpgradeOrb>();
-            if (uo)
+            var sb = col.GetComponentInParent<ShopButton>();   // VR: karta w sklepie albo postac w menu
+            if (sb)
             {
-                uo.Choose();
+                sb.Press();
                 Finish();
                 return true;
             }
             // ziemia, mur, drzewo...
-            var up = gm ? gm.Up : null;
-            if (up != null && up.BlastRadius > 0f) Blast(p, BaseDamage() * 0.6f);
+            if (BlastRadius > 0f) Blast(p, BaseDamage() * BlastDamage);
             Sfx.Play(Sfx.Id.ArrowHit, p, 0.55f, Random.Range(0.9f, 1.15f));
             Stick(p, dir, col.attachedRigidbody ? col.transform : null);
             return true;
@@ -164,8 +177,21 @@ namespace WizardTower
         float BaseDamage()
         {
             var gm = GameManager.I;
-            return (0.8f + 2.4f * power) * dmgMul * (gm ? gm.Up.DamageMul : 1f);
+            return (0.8f + 2.4f * power) * dmgMul * (gm ? gm.Up.DamageMul : 1f) * (hero != null ? hero.damage : 1f);
         }
+
+        /// <summary>Wybuch przy trafieniu: ulepszenie "Wybuchowe Groty" albo luk krasnoluda (oba = wiekszy).</summary>
+        float BlastRadius
+        {
+            get
+            {
+                var gm = GameManager.I;
+                float up = gm ? gm.Up.BlastRadius : 0f, h = hero != null ? hero.blast : 0f;
+                return up > 0f ? up + (h > 0f ? 0.5f : 0f) : h;
+            }
+        }
+
+        float BlastDamage => GameManager.I && GameManager.I.Up.BlastRadius > 0f ? 0.6f : 0.4f;
 
         bool DamageGoblin(Goblin g, Vector3 p, out bool headPop)
         {
@@ -198,7 +224,7 @@ namespace WizardTower
             if (killed) Sfx.Play(Sfx.Id.KillThump, p, 0.85f, Random.Range(0.9f, 1.05f));
             if (gm) gm.OnArrowHit(p, head, killed);
             if (up != null && up.ChainTargets > 0) kills += Lightning.Chain(p, hitSet, up.ChainTargets, dmg * 0.6f);
-            if (up != null && up.BlastRadius > 0f) Blast(p, BaseDamage() * 0.6f);
+            if (BlastRadius > 0f) Blast(p, BaseDamage() * BlastDamage);
             if (gm && (head || crit)) gm.Crit(p, head && !crit);
             if (kills >= 2 && gm)
             {
@@ -212,13 +238,13 @@ namespace WizardTower
         void Blast(Vector3 p, float dmg)
         {
             var gm = GameManager.I;
-            float r = gm.Up.BlastRadius;
+            float r = BlastRadius;
             foreach (var c in Physics.OverlapSphere(p, r, ~0, QueryTriggerInteraction.Ignore))
             {
                 var g = c.GetComponentInParent<Goblin>();
                 if (g && !g.IsDead && hitSet.Add(g) && g.Hit(dmg, p)) kills++;
             }
-            if (gm.explosionPrefab)
+            if (gm && gm.explosionPrefab)
             {
                 var ex = Instantiate(gm.explosionPrefab, p, Quaternion.identity);
                 ex.Setup(0.45f + 0.2f * r);

@@ -98,7 +98,7 @@ namespace WizardTower
             var hitSet = new HashSet<Goblin>();
             int kills = 0;
             bool chilled = false;
-            UpgradeOrb bestOrb = null;
+            ShopButton bestOrb = null;
             float bestOrbD = float.MaxValue;
             foreach (var c in Physics.OverlapSphere(p, r, ~0, QueryTriggerInteraction.Ignore))
             {
@@ -114,14 +114,14 @@ namespace WizardTower
                 }
                 var orb = c.GetComponentInParent<StartOrb>();
                 if (orb) orb.Activate();
-                var uo = c.GetComponentInParent<UpgradeOrb>();
+                var uo = c.GetComponentInParent<ShopButton>();
                 if (uo)
                 {
                     float d = (uo.transform.position - p).sqrMagnitude;
                     if (d < bestOrbD) { bestOrbD = d; bestOrb = uo; }
                 }
             }
-            if (bestOrb) bestOrb.Choose();
+            if (bestOrb) bestOrb.Press();
             if (up != null && up.ChainTargets > 0 && hitSet.Count > 0)
                 kills += Lightning.Chain(p, hitSet, up.ChainTargets, dmg * 0.6f);
             if (chilled) Sfx.Play(Sfx.Id.Freeze, p, 0.6f);

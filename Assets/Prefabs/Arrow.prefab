@@ -265,9 +265,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: WizardTower::WizardTower.Arrow
   length: 0.78
   radius: 0.06
-  gravityScale: 0.55
+  gravityScale: 0.22
   life: 7
-  homingDegPerSec: 28
   trail: {fileID: 8212642737597530250}
   glow: {fileID: 2462676984497712129}
 --- !u!1001 &6574238669090821026

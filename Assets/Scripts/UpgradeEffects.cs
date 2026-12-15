@@ -15,7 +15,7 @@ namespace WizardTower
         {
             var gm = GameManager.I;
             if (!gm) return;
-            bool playing = gm.State == GameState.Playing && !gm.ChoosingUpgrade;
+            bool playing = gm.State == GameState.Playing && !gm.InShop;
             var up = gm.Up;
 
             // ---- meteory

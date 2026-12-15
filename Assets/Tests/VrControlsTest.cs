@@ -34,6 +34,14 @@ public class VrControlsTest
 
     void HandTo(Vector3 p) => rightHand.position += p - bow.drawHand.position;
 
+    /// <summary>Punkt, w ktory trzeba wycelowac luk, zeby trafic goblina: bez pomocy w celowaniu
+    /// strzala opada i goblin idzie, wiec trzeba mierzyc wyzej i z wyprzedzeniem.</summary>
+    Vector3 Lead(Goblin g)
+    {
+        Vector3 from = bow.rest.position;
+        return from + bow.arrowPrefab.SolveHit(from, g.AimPoint, g.Velocity, bow.VrArrowSpeed).normalized * 10f;
+    }
+
     IEnumerator Pull(Vector3 target, float distance, int frames)
     {
         for (int i = 1; i <= frames; i++)
@@ -51,6 +59,7 @@ public class VrControlsTest
         Application.logMessageReceived += OnLog;
         Platform.ForceVR = true;
         Tutorial.Done = true;
+        Heroes.Select(HeroId.Hunter, false);   // test zawsze lowca (nie zapisuje wyboru gracza)
         try
         {
             SceneManager.LoadScene("WizardTower");
@@ -113,11 +122,12 @@ public class VrControlsTest
             yield return null;
             bow.testInput = 1f;
             yield return null;
-            yield return Pull(g.AimPoint, 0.5f, 18);
+            yield return Pull(Lead(g), 0.5f, 18);
             for (int i = 0; i < 10; i++)   // luk ustawia sie w linii strzaly
             {
-                AimAt(g.AimPoint);
-                Vector3 dir = (g.AimPoint - bow.rest.position).normalized;
+                Vector3 aim = Lead(g);
+                AimAt(aim);
+                Vector3 dir = (aim - bow.rest.position).normalized;
                 HandTo(bow.NockPoint - dir * 0.5f);
                 yield return null;
             }
@@ -142,19 +152,33 @@ public class VrControlsTest
             yield return null;
             Assert.AreEqual(1, shots);
 
-            // 6. ulepszenie: dotknij kuli
+            // 6. sklep: dotknij karty = kupno, dotknij plytki "Nastepna fala" = koniec zakupow
             HandTo(cam.position + Vector3.up * 1f);
-            gm.OfferUpgrades();
-            Assert.IsTrue(gm.ChoosingUpgrade);
+            leftHand.position = cam.position + Vector3.up * 1f + Vector3.left;
+            gm.AddCoins(1000);
+            int coins = gm.Coins;
+            gm.OpenShop();
+            Assert.IsTrue(gm.InShop);
             yield return new WaitForSeconds(0.8f);
-            var orbs = Object.FindObjectsByType<UpgradeOrb>(FindObjectsSortMode.None);
-            Assert.AreEqual(3, orbs.Length, "W VR powinny pojawic sie 3 kule ulepszen");
-            var picked = orbs[0].type;
-            HandTo(orbs[0].transform.position);
+            ShopButton Find(string n)
+            {
+                foreach (var b in Object.FindObjectsByType<ShopButton>()) if (b.name == n) return b;
+                return null;
+            }
+            Assert.IsNotNull(Find("ShopCard_3"), "W VR powinny pojawic sie 3 karty ulepszen i naprawa");
+            var picked = gm.Shop[0].def.type;
+            HandTo(Find("ShopCard_0").transform.position);
             yield return null;
             yield return null;
-            Assert.IsFalse(gm.ChoosingUpgrade, "Dotkniecie kuli nie wybralo ulepszenia");
-            Assert.AreEqual(1, gm.Up.Level(picked));
+            Assert.AreEqual(1, gm.Up.Level(picked), "Dotkniecie karty nie kupilo ulepszenia");
+            Assert.Less(gm.Coins, coins, "Zakup nie kosztowal monet");
+            Assert.IsTrue(gm.InShop, "Po zakupie sklep powinien zostac otwarty");
+            HandTo(cam.position + Vector3.up * 1f);
+            yield return null;
+            HandTo(Find("Next").transform.position);
+            t = 0f;
+            while (gm.InShop && t < 1f) { t += Time.deltaTime; yield return null; }
+            Assert.IsFalse(gm.InShop, "Dotkniecie 'Nastepna fala' nie zamknelo sklepu");
 
             // 7. pauza (przycisk MENU)
             var vc = Object.FindAnyObjectByType<VrControls>();

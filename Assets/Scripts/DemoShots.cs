@@ -51,6 +51,11 @@ namespace WizardTower
             yield return new WaitForSecondsRealtime(0.8f);
             yield return Shot("ustawienia");
             ui.Demo("main");
+            yield return new WaitForSecondsRealtime(0.3f);
+            ui.Demo("heroes");
+            yield return new WaitForSecondsRealtime(1.0f);
+            yield return Shot("postacie");
+            ui.Demo("main");
             yield return new WaitForSecondsRealtime(0.6f);
 
             GameManager.ForceTutorial = true;
@@ -100,14 +105,14 @@ namespace WizardTower
             var from = bow.rest.position;
             foreach (var target in new[] { gobs[0], gobs[3], gobs[1] })
             {
-                var dir2 = (target.AimPoint - from).normalized;
-                var ar = Instantiate(bow.arrowPrefab, from, Quaternion.LookRotation(dir2));
-                ar.Launch(dir2 * 40f, 0.9f, 1f, target);
+                var v2 = bow.arrowPrefab.SolveHit(from, target.AimPoint, target.Velocity, 40f);
+                var ar = Instantiate(bow.arrowPrefab, from, Quaternion.LookRotation(v2));
+                ar.Launch(v2, 0.9f, 1f);
             }
             var ar2 = Instantiate(bow.arrowPrefab, from, Quaternion.identity);
             var d4 = (gobs[4].AimPoint + Vector3.up * 3f - from).normalized;
             ar2.transform.rotation = Quaternion.LookRotation(d4);
-            ar2.Launch(d4 * 26f, 1f, 1f, null);
+            ar2.Launch(d4 * 26f, 1f, 1f);
             bow.demoDraw = 0.9f;
             yield return new WaitForSeconds(0.8f);
             yield return Shot("gra");
@@ -122,9 +127,10 @@ namespace WizardTower
             yield return Shot("gra2");
             bow.demoDraw = -1f;
 
+            gm.AddCoins(150);
             ui.Demo("upgrade");
             yield return new WaitForSecondsRealtime(1.4f);
-            yield return Shot("ulepszenia");
+            yield return Shot("sklep");
             ui.Demo("pick");
             yield return new WaitForSecondsRealtime(0.4f);
 
@@ -191,6 +197,9 @@ namespace WizardTower
             Pose(4f, 38f);
             yield return new WaitForSecondsRealtime(0.5f);
             yield return Shot("vr_tablica");
+            Pose(22f, -62f);
+            yield return new WaitForSecondsRealtime(0.8f);
+            yield return Shot("vr_postacie");
 
             GameManager.ForceTutorial = true;
             gm.StartGame();
@@ -235,12 +244,14 @@ namespace WizardTower
             foreach (var g in gm.Goblins.ToArray()) if (g) g.Vanish();
             Pose(20f, 0f);
             yield return null;
-            gm.OfferUpgrades();
-            Pose(17f, 0f);
+            gm.AddCoins(150);
+            gm.OpenShop();
+            Pose(24f, 0f);
             leftHand.position += Vector3.down * 0.45f + Vector3.left * 0.15f;   // luk opuszczony
             yield return new WaitForSecondsRealtime(1.2f);
-            yield return Shot("vr_ulepszenia");
-            if (gm.Offer.Count > 0) gm.ChooseUpgrade(gm.Offer[0].type);
+            yield return Shot("vr_sklep");
+            gm.Buy(0);
+            gm.CloseShop();
 
             var vc = FindAnyObjectByType<VrControls>();
             vc.SetPaused(true);

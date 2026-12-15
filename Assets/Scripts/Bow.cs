@@ -73,8 +73,17 @@ namespace WizardTower
             audioSrc.playOnAwake = false;
             audioSrc.spatialBlend = PcMode ? 0f : 1f;
             audioSrc.minDistance = 1f;
-            // punkt nasadki na cieciwie w spoczynku: na wysokosci podporki, w plaszczyznie cieciwy
-            // osie liczone z modelu (cieciwa + podporka), niezalezne od tego, jak model wyszedl z Blendera
+            Calibrate();
+            baseLocalRot = transform.localRotation;
+        }
+
+        /// <summary>
+        /// Punkt nasadki na cieciwie w spoczynku: na wysokosci podporki, w plaszczyznie cieciwy.
+        /// Osie liczone z modelu (cieciwa + podporka), niezalezne od tego, jak model wyszedl z Blendera.
+        /// Liczone od nowa po zmianie ksztaltu luku (postac).
+        /// </summary>
+        void Calibrate()
+        {
             Vector3 top = transform.InverseTransformPoint(nockTop.position), bottom = transform.InverseTransformPoint(nockBottom.position);
             Vector3 r = transform.InverseTransformPoint(rest.position);
             Vector3 mid = (top + bottom) * 0.5f;
@@ -82,7 +91,52 @@ namespace WizardTower
             nockRestLocal = mid + upLocal * Vector3.Dot(r - mid, upLocal);
             fwdLocal = (r - nockRestLocal).normalized;
             stringPoint = transform.TransformPoint(nockRestLocal);
-            baseLocalRot = transform.localRotation;
+        }
+
+        // ------------------------------------------------------------------ wyglad postaci
+
+        Transform modelRoot;
+        Vector3 modelScale;
+        float stringWidth;
+        readonly List<(Material mat, Color orig, int part)> bowMats = new List<(Material, Color, int)>();
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+
+        /// <summary>
+        /// Luk postaci: dluzsze albo krotsze ramiona, grubsze albo ciensze drewno i inne kolory
+        /// (drewno, okucia, owijacz). Ten sam model z Blendera, zmieniany w locie.
+        /// </summary>
+        public void ApplyHero(HeroDef h)
+        {
+            if (!nockTop || !nockBottom || !rest || h == null) return;
+            if (!modelRoot)
+            {
+                modelRoot = nockTop.parent;
+                modelScale = modelRoot.localScale;
+                stringWidth = stringLine ? stringLine.widthMultiplier : 0.005f;
+                foreach (var r in modelRoot.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.materials)   // kopie materialow tylko dla tego luku
+                    {
+                        string n = m.name;
+                        int part = n.StartsWith("WoodDark") ? 1 : n.StartsWith("Wood") ? 0 : n.StartsWith("Gold") ? 2 : n.StartsWith("Leather") ? 3 : -1;
+                        if (part >= 0 && m.HasProperty(BaseColorId)) bowMats.Add((m, m.GetColor(BaseColorId), part));
+                    }
+            }
+
+            // os ramion luku w ukladzie modelu: wzdluz niej skala "limb", w poprzek "thick"
+            Vector3 axis = modelRoot.InverseTransformDirection(nockTop.position - nockBottom.position);
+            axis = new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z));
+            int k = axis.x > axis.y && axis.x > axis.z ? 0 : axis.y > axis.z ? 1 : 2;
+            Vector3 s = Vector3.one * h.thick;
+            s[k] = h.limb;
+            modelRoot.localScale = Vector3.Scale(modelScale, s);
+            Calibrate();
+
+            foreach (var (mat, orig, part) in bowMats)
+            {
+                Color? c = part == 0 ? h.wood : part == 1 ? h.woodDark : part == 2 ? h.metal : h.grip;
+                mat.SetColor(BaseColorId, c ?? orig);
+            }
+            if (stringLine) stringLine.widthMultiplier = stringWidth * Mathf.Lerp(1f, h.thick, 0.7f);
         }
 
         void OnEnable()
@@ -170,7 +224,7 @@ namespace WizardTower
                 return;
             }
             holdT += Time.deltaTime;
-            draw01 = Mathf.Clamp01(holdT / (pcDrawTime * (Up != null ? Up.ChargeTimeMul : 1f)));
+            draw01 = Mathf.Clamp01(holdT / (pcDrawTime * DrawTimeMul));
             if (!pressed) ReleasePc();
         }
 
@@ -178,21 +232,12 @@ namespace WizardTower
         {
             float power = Mathf.Lerp(0.18f, 1f, draw01);
             var ct = aimCamera.transform;
-            Vector3 point = CameraAimPoint(ct, out var direct);
-            // celownik na goblinie = strzal dokladnie tam (mozna trafic w glowe); obok = lekka pomoc w celowaniu
-            if (!direct)
-            {
-                Goblin target = FindTarget(ct.position, ct.forward, 2.5f);
-                if (target) point = target.AimPoint;
-            }
-
+            Vector3 point = CameraAimPoint(ct);
             Vector3 from = rest.position + ct.forward * 0.05f;
-            float speed = Mathf.Lerp(30f, 72f, power) * SpeedMul;
-            Vector3 delta = point - from;
-            float t = Mathf.Max(0.03f, delta.magnitude / speed);
-            // kompensacja grawitacji: strzala trafia tam, gdzie celownik
-            Vector3 v = delta / t - 0.5f * Physics.gravity * arrowPrefab.gravityScale * t;
-            Fire(from, v, power, null);
+            float speed = Mathf.Lerp(25f, 60f, power) * SpeedMul;
+            // bez pomocy w celowaniu: strzala wylatuje prosto w strone celownika i opada (grawitacja),
+            // wiec z daleka trzeba mierzyc lekko nad glowe, a do idacych goblinow z wyprzedzeniem
+            Fire(from, (point - from).normalized * speed, power);
         }
 
         // ------------------------------------------------------------------ VR
@@ -227,7 +272,7 @@ namespace WizardTower
                 Cancel();   // reka odjechala daleko - strzala spada
                 return;
             }
-            float full = maxDraw * (Up != null ? Mathf.Sqrt(Up.ChargeTimeMul) : 1f);
+            float full = maxDraw * Mathf.Sqrt(DrawTimeMul);
             float pull = Vector3.Dot(NockRestWorld - hand, Fwd);
             draw01 = Mathf.Clamp01(pull / full);
             if (draw01 - lastTick > 0.06f)
@@ -247,17 +292,20 @@ namespace WizardTower
                 return;
             }
             Vector3 dir = (RestWorld - stringPoint).normalized;
-            float speed = Mathf.Lerp(16f, 62f, draw01) * SpeedMul;
-            Goblin target = FindTarget(RestWorld, dir, 5f);
             Vector3 from = RestWorld + dir * 0.02f;
-            Fire(from, dir * speed, draw01, target);
+            Fire(from, dir * VrArrowSpeed, draw01);
             if (handHaptics) handHaptics.SendHapticImpulse(0.6f + 0.4f * draw01, 0.08f);
             if (bowHaptics) bowHaptics.SendHapticImpulse(0.4f + 0.4f * draw01, 0.12f);
         }
 
         // ------------------------------------------------------------------ wspolne
 
-        static float SpeedMul => 1f + 0.08f * (Up != null ? Up.Level(UpgradeType.ChargeSpeed) : 0);
+        /// <summary>Predkosc strzaly w VR przy obecnym naciagu (strzala leci tam, gdzie wskazuje luk).</summary>
+        public float VrArrowSpeed => Mathf.Lerp(16f, 60f, draw01) * SpeedMul;
+
+        static float SpeedMul =>(1f + 0.08f * (Up != null ? Up.Level(UpgradeType.ChargeSpeed) : 0)) * Heroes.Current.speed;
+        /// <summary>Czas naciagu: ulepszenie "Szybki Naciag" i luk postaci (krasnolud wolniej, elfka szybciej).</summary>
+        static float DrawTimeMul => (Up != null ? Up.ChargeTimeMul : 1f) * Heroes.Current.drawTime;
 
         void Nock(float volume)
         {
@@ -278,7 +326,7 @@ namespace WizardTower
             }
         }
 
-        void Fire(Vector3 tipFrom, Vector3 v, float power, Goblin target)
+        void Fire(Vector3 tipFrom, Vector3 v, float power)
         {
             drawing = false;
             var arrow = nocked ? nocked : Instantiate(arrowPrefab);
@@ -288,7 +336,7 @@ namespace WizardTower
             arrow.transform.localScale = Vector3.one;
             arrow.transform.rotation = Quaternion.LookRotation(dir);
             arrow.transform.position = tipFrom - dir * arrow.length;
-            arrow.Launch(v, power, 1f, target);
+            arrow.Launch(v, power, 1f);
 
             // salwa (ulepszenie) i furia: dodatkowe strzaly wachlarzem
             int extra = Up != null ? Up.Shots - 1 : 0;
@@ -299,7 +347,7 @@ namespace WizardTower
                 float ang = side * 5f * ((i + 1) / 2);
                 Vector3 vv = Quaternion.AngleAxis(ang, axis) * v;
                 var a2 = Instantiate(arrowPrefab, tipFrom - vv.normalized * arrow.length, Quaternion.LookRotation(vv));
-                a2.Launch(vv, power * 0.85f, 0.65f, null);
+                a2.Launch(vv, power * 0.85f, 0.65f);
             }
 
             Play(Sfx.Id.BowShoot, 0.9f, Random.Range(0.95f, 1.08f));
@@ -411,25 +459,6 @@ namespace WizardTower
                 }
             }
             return p;
-        }
-
-        public static Goblin FindTarget(Vector3 from, Vector3 dir, float maxAngle)
-        {
-            var gm = GameManager.I;
-            if (!gm) return null;
-            Goblin best = null;
-            float bestAng = maxAngle;
-            foreach (var g in gm.Goblins)
-            {
-                if (!g || g.IsDead) continue;
-                float ang = Vector3.Angle(dir, g.AimPoint - from);
-                if (ang < bestAng)
-                {
-                    bestAng = ang;
-                    best = g;
-                }
-            }
-            return best;
         }
     }
 }

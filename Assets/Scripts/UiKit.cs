@@ -94,10 +94,24 @@ namespace WizardTower
             new Vector2(64, 116), new Vector2(108, 76), new Vector2(92, 60), new Vector2(64, 86), new Vector2(36, 60), new Vector2(20, 76)
         };
 
-        /// <summary>Ikona ulepszenia zlozona z prostych ksztaltow.</summary>
-        public static RectTransform Icon(Transform parent, UpgradeType t, float size, Color col)
+        static readonly Vector2[] HammerHeadPts =
         {
-            var root = Rect("Icon_" + t, parent);
+            new Vector2(14, 104), new Vector2(114, 104), new Vector2(114, 66), new Vector2(14, 66)
+        };
+
+        /// <summary>Ikona ulepszenia zlozona z prostych ksztaltow.</summary>
+        public static RectTransform Icon(Transform parent, UpgradeType t, float size, Color col) => Emblem(parent, t.ToString(), size, col);
+
+        /// <summary>Herb postaci (Hunter / Elf / Dwarf).</summary>
+        public static RectTransform HeroIcon(Transform parent, HeroId h, float size, Color col) => Emblem(parent, h.ToString(), size, col);
+
+        /// <summary>
+        /// Okragla ikona: poswiata, ciemny krazek, kolorowy pierscien i znak w srodku.
+        /// kind = nazwa ulepszenia (UpgradeType), "Repair" albo postac (HeroId).
+        /// </summary>
+        public static RectTransform Emblem(Transform parent, string kind, float size, Color col)
+        {
+            var root = Rect("Icon_" + kind, parent);
             root.sizeDelta = new Vector2(size, size);
             var halo = Img(root, "Halo", Glow, new Color(col.r, col.g, col.b, 0.55f));
             halo.rectTransform.Stretch(-size * 0.35f);
@@ -122,43 +136,43 @@ namespace WizardTower
                 return tx;
             }
 
-            switch (t)
+            switch (kind)
             {
-                case UpgradeType.Damage: Shape(Poly("spark", Star(4, 60f, 15f)), 0.7f, Vector2.zero, light); break;
-                case UpgradeType.Radius: Shape(Poly("burst", Star(8, 60f, 28f, 0f)), 0.68f, Vector2.zero, light); break;
-                case UpgradeType.ChargeSpeed:
+                case nameof(UpgradeType.Damage): Shape(Poly("spark", Star(4, 60f, 15f)), 0.7f, Vector2.zero, light); break;
+                case nameof(UpgradeType.Radius): Shape(Poly("burst", Star(8, 60f, 28f, 0f)), 0.68f, Vector2.zero, light); break;
+                case nameof(UpgradeType.ChargeSpeed):
                     Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, 0.1f), light);
                     Shape(Poly("chev", ChevronPts), 0.55f, new Vector2(0f, -0.12f), col);
                     break;
-                case UpgradeType.Pierce:
+                case nameof(UpgradeType.Pierce):
                     Shape(Poly("arrow", ArrowPts), 0.7f, Vector2.zero, light);
                     break;
-                case UpgradeType.Headshot:
+                case nameof(UpgradeType.Headshot):
                     Shape(Circle, 0.64f, Vector2.zero, light);
                     Shape(Circle, 0.48f, Vector2.zero, new Color(0.06f, 0.05f, 0.08f));
                     Shape(Circle, 0.32f, Vector2.zero, light);
                     Shape(Circle, 0.14f, Vector2.zero, col);
                     break;
-                case UpgradeType.Walls: Shape(Poly("shield", ShieldPts), 0.58f, Vector2.zero, light); break;
-                case UpgradeType.Multishot:
+                case nameof(UpgradeType.Walls): Shape(Poly("shield", ShieldPts), 0.58f, Vector2.zero, light); break;
+                case nameof(UpgradeType.Multishot):
                     for (int i = -1; i <= 1; i++)
                         Shape(Circle, 0.2f, new Vector2(i * 0.2f, 0.12f - Mathf.Abs(i) * 0.12f), i == 0 ? light : col);
                     break;
-                case UpgradeType.Chain: Shape(Poly("bolt", BoltPts), 0.62f, Vector2.zero, light); break;
-                case UpgradeType.Burn:
+                case nameof(UpgradeType.Chain): Shape(Poly("bolt", BoltPts), 0.62f, Vector2.zero, light); break;
+                case nameof(UpgradeType.Burn):
                     Shape(Poly("flame", FlamePts), 0.62f, Vector2.zero, col);
                     Shape(Poly("flame", FlamePts), 0.32f, new Vector2(0f, -0.1f), new Color(1f, 0.85f, 0.4f));
                     break;
-                case UpgradeType.Frost:
+                case nameof(UpgradeType.Frost):
                     for (int i = 0; i < 3; i++) Shape(Rounded, 0.09f, Vector2.zero, light, i * 60f).rectTransform.sizeDelta = new Vector2(size * 0.08f, size * 0.62f);
                     Shape(Circle, 0.16f, Vector2.zero, Color.white);
                     break;
-                case UpgradeType.Meteor:
+                case nameof(UpgradeType.Meteor):
                     var tail = Shape(HGrad, 0.5f, new Vector2(-0.12f, 0.12f), col, -45f + 180f);
                     tail.rectTransform.sizeDelta = new Vector2(size * 0.55f, size * 0.2f);
                     Shape(Circle, 0.3f, new Vector2(0.1f, -0.1f), light);
                     break;
-                case UpgradeType.Crit:
+                case nameof(UpgradeType.Crit):
                     Shape(Ring, 0.5f, Vector2.zero, light);
                     for (int i = 0; i < 4; i++)
                     {
@@ -168,13 +182,65 @@ namespace WizardTower
                     }
                     Shape(Circle, 0.08f, Vector2.zero, Color.white);
                     break;
-                case UpgradeType.Leech: Glyph("♥", 0.55f, new Vector2(0f, -0.02f), light); break;
-                case UpgradeType.Spirit:
+                case nameof(UpgradeType.Leech): Glyph("♥", 0.55f, new Vector2(0f, -0.02f), light); break;
+                case nameof(UpgradeType.Spirit):
                     Shape(Poly("flame", FlamePts), 0.64f, Vector2.zero, light);
                     Shape(Circle, 0.08f, new Vector2(-0.08f, -0.06f), new Color(0.15f, 0.05f, 0f));
                     Shape(Circle, 0.08f, new Vector2(0.08f, -0.06f), new Color(0.15f, 0.05f, 0f));
                     break;
+
+                // naprawa wiezy: tarcza z plusem
+                case "Repair":
+                    Shape(Poly("shield", ShieldPts), 0.6f, Vector2.zero, light);
+                    Shape(null, 0.1f, new Vector2(0f, 0.02f), new Color(0.08f, 0.2f, 0.1f)).rectTransform.sizeDelta = new Vector2(size * 0.09f, size * 0.32f);
+                    Shape(null, 0.1f, new Vector2(0f, 0.02f), new Color(0.08f, 0.2f, 0.1f)).rectTransform.sizeDelta = new Vector2(size * 0.32f, size * 0.09f);
+                    break;
+
+                // postacie
+                case nameof(HeroId.Hunter):   // strzala na ukos
+                    Shape(Poly("arrow", ArrowPts), 0.74f, Vector2.zero, light, -45f);
+                    break;
+                case nameof(HeroId.Elf):      // lisc z zylka
+                    var leaf = Shape(Poly("drop", Drop()), 0.7f, Vector2.zero, light, -35f);
+                    leaf.rectTransform.sizeDelta = new Vector2(size * 0.44f, size * 0.7f);
+                    Shape(null, 0.1f, new Vector2(0.01f, 0f), new Color(0.1f, 0.3f, 0.15f, 0.8f), -35f).rectTransform.sizeDelta = new Vector2(size * 0.03f, size * 0.46f);
+                    break;
+                case nameof(HeroId.Dwarf):    // mlot
+                    Shape(Rounded, 0.1f, new Vector2(0f, -0.06f), col).rectTransform.sizeDelta = new Vector2(size * 0.1f, size * 0.56f);
+                    Shape(Poly("hammer", HammerHeadPts), 0.66f, new Vector2(0f, 0.02f), light);
+                    break;
             }
+            return root;
+        }
+
+        /// <summary>Zlota moneta (HUD, ceny w sklepie).</summary>
+        public static RectTransform CoinIcon(Transform parent, float size)
+        {
+            var root = Rect("Coin", parent);
+            root.sizeDelta = new Vector2(size, size);
+            var face = Img(root, "Face", Circle, Color.white);
+            face.rectTransform.Stretch();
+            face.Gradient(new Color(1f, 0.92f, 0.55f), new Color(0.88f, 0.55f, 0.12f));
+            face.Shadowed(Mathf.Max(1f, size * 0.05f), 0.5f);
+            var rim = Img(root, "Rim", Ring, new Color(0.62f, 0.36f, 0.05f, 0.85f));
+            rim.rectTransform.Stretch(size * 0.12f);
+            var glint = Img(root, "Glint", Poly("spark", Star(4, 60f, 15f)), new Color(1f, 1f, 0.9f, 0.95f));
+            glint.rectTransform.Place(new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.44f);
+            return root;
+        }
+
+        /// <summary>Klodka (zablokowana postac).</summary>
+        public static RectTransform Padlock(Transform parent, float size, Color col)
+        {
+            var root = Rect("Lock", parent);
+            root.sizeDelta = new Vector2(size, size);
+            var shackle = Img(root, "Shackle", Ring, col);
+            shackle.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, size * 0.16f), Vector2.one * size * 0.62f);
+            var body = Img(root, "Body", Rounded, Color.white, true, 3f);
+            body.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -size * 0.17f), new Vector2(size * 0.74f, size * 0.56f));
+            body.Gradient(Color.Lerp(col, Color.white, 0.3f), col * 0.8f);
+            var hole = Img(root, "Hole", Circle, new Color(0.08f, 0.06f, 0.1f));
+            hole.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -size * 0.14f), Vector2.one * size * 0.15f);
             return root;
         }
 

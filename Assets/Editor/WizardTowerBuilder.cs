@@ -1534,7 +1534,7 @@ public static class WizardTowerBuilder
         hud.boardRoot = boardRoot.gameObject;
         T("Wieża Łucznika", new Vector3(0f, 1.62f, 0f), 0.058f, gold, TextAnchor.MiddleCenter, true);
         T("FALA", new Vector3(-0.21f, 1.5f, 0f), 0.032f, gold * 0.9f, TextAnchor.MiddleCenter, true);
-        T("WYNIK", new Vector3(0.21f, 1.5f, 0f), 0.032f, gold * 0.9f, TextAnchor.MiddleCenter, true);
+        T("MONETY", new Vector3(0.21f, 1.5f, 0f), 0.032f, gold * 0.9f, TextAnchor.MiddleCenter, true);
         hud.waveText = T("-", new Vector3(-0.21f, 1.37f, 0f), 0.1f, parchment, TextAnchor.MiddleCenter);
         hud.scoreText = T("0", new Vector3(0.21f, 1.37f, 0f), 0.1f, parchment, TextAnchor.MiddleCenter);
 

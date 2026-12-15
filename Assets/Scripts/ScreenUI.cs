@@ -24,7 +24,7 @@ namespace WizardTower
         public Volume volume;
         public ScriptableRendererFeature ssao;
 
-        enum Panel { None, Main, HowTo, Settings, Pause, GameOver, Upgrade }
+        enum Panel { None, Main, HowTo, Settings, Pause, GameOver, Shop, Heroes }
 
         Panel current = Panel.None, back = Panel.Main;
         bool built;
@@ -46,8 +46,9 @@ namespace WizardTower
         readonly List<Image> hitImgs = new List<Image>();
         float redT;
         bool killMark;
-        float hpGhostV = 1f, manaGhostV = 1f, scorePop, hitT, headT, comboT, toastT, hintT;
-        int lastScore;
+        float hpGhostV = 1f, manaGhostV = 1f, scorePop, hitT, headT, comboT, toastT, hintT, coinGainT;
+        int lastScore, coinGainSum;
+        Text coinGain;
         RectTransform markerRoot;
         CanvasGroup centerGroup;
         readonly List<Marker> markers = new List<Marker>();
@@ -72,12 +73,18 @@ namespace WizardTower
         float bossGhostV = 1f;
         int ownedVersion = -1;
 
-        // wybor ulepszenia
-        RectTransform upCards;
-        Text upSub;
-        float upT;
-        readonly List<UpgradeType> upTypes = new List<UpgradeType>();
+        // sklep miedzy falami
+        RectTransform shopCards, shopCoinsRow, shopCoinIcon;
+        Text shopSub, shopCoins, shopNote, rerollLabel;
+        float upT, noteT, shopPop;
+        int shopCoinsShown = -1;
         readonly List<RectTransform> upAnims = new List<RectTransform>();
+
+        // wybor postaci
+        RectTransform heroCards;
+        Text heroNote, playLabel;
+        float heroT, heroNoteT;
+        readonly List<RectTransform> heroAnims = new List<RectTransform>();
 
         // rozdzielczosc
         readonly List<Vector2Int> resList = new List<Vector2Int>();
@@ -127,9 +134,17 @@ namespace WizardTower
             BuildSettings();
             BuildPause();
             BuildGameOver();
-            BuildUpgrade();
+            BuildShop();
+            BuildHeroes();
             fader.transform.SetAsLastSibling();
             built = true;
+            var gm = GameManager.I;
+            if (gm)
+            {
+                gm.ShopChanged += RefreshShop;
+                gm.CoinsGained += OnCoins;
+            }
+            Heroes.Changed += RefreshHeroes;
             LoadSettings();
             fade = 1f;
             fadeTarget = 0f;
@@ -222,12 +237,16 @@ namespace WizardTower
             goblinVal = UiKit.Txt(wave, "GV", "0", 44, Color.white, TextAnchor.UpperLeft).Shadowed();
             goblinVal.rectTransform.Place(new Vector2(0f, 1f), new Vector2(160f, -42f), new Vector2(150f, 54f));
 
-            // --- wynik (prawy gorny rog)
-            var score = UiKit.Card(hud, "ScorePanel", new Vector2(330f, 108f), new Vector2(-36f, -32f), new Vector2(1f, 1f));
-            UiKit.Txt(score, "L", "WYNIK", 20, UiKit.Gold, TextAnchor.UpperRight).Display().rectTransform.Place(new Vector2(1f, 1f), new Vector2(-24f, -14f), new Vector2(200f, 26f));
+            // --- monety (prawy gorny rog)
+            var score = UiKit.Card(hud, "CoinPanel", new Vector2(330f, 108f), new Vector2(-36f, -32f), new Vector2(1f, 1f));
+            UiKit.Txt(score, "L", "MONETY", 20, UiKit.Gold, TextAnchor.UpperRight).Display().rectTransform.Place(new Vector2(1f, 1f), new Vector2(-24f, -14f), new Vector2(200f, 26f));
+            UiKit.CoinIcon(score, 48f).Place(new Vector2(0f, 1f), new Vector2(52f, -58f), new Vector2(48f, 48f), new Vector2(0.5f, 0.5f));
             scoreVal = UiKit.Txt(score, "V", "0", 50, Color.white, TextAnchor.MiddleRight).Gradient(UiKit.GoldLight, UiKit.Gold).Shadowed();
             scoreRt = scoreVal.rectTransform;
-            scoreRt.Place(new Vector2(1f, 1f), new Vector2(-24f, -64f), new Vector2(280f, 58f), new Vector2(1f, 0.5f));
+            scoreRt.Place(new Vector2(1f, 1f), new Vector2(-24f, -64f), new Vector2(220f, 58f), new Vector2(1f, 0.5f));
+            coinGain = UiKit.Txt(hud, "CoinGain", "", 30, UiKit.GoldLight, TextAnchor.MiddleRight).Display().Shadowed(2f, 0.7f);
+            coinGain.rectTransform.Place(new Vector2(1f, 1f), new Vector2(-62f, -166f), new Vector2(300f, 40f), new Vector2(1f, 0.5f));
+            coinGain.color = new Color(1f, 1f, 1f, 0f);
 
 
             // --- pasek bossa (gora, srodek)
@@ -490,7 +509,7 @@ namespace WizardTower
                 rt.anchoredPosition = new Vector2(0f, y);
                 y -= rt.sizeDelta.y + (primary ? 14f : 2f);
             }
-            B("GRAJ", OnPlay, 66, true);
+            B("GRAJ", OpenHeroes, 66, true);
             B("JAK GRAĆ", () => Open(Panel.HowTo), 38);
             B("USTAWIENIA", () => Open(Panel.Settings), 38);
             B("WYJDŹ", Quit, 38);
@@ -532,11 +551,12 @@ namespace WizardTower
             }
             Column(-570f, "KOMPUTER", new[]
             {
-                ("MYSZ", "rozglądanie się i celowanie"),
+                ("MYSZ", "celowanie - z daleka lekko nad głowę"),
                 ("LPM", "przytrzymaj = naciągnij łuk"),
                 ("PUŚĆ", "strzał - mocniej naciągnięty leci dalej"),
                 ("WASD", "chodzenie po szczycie wieży"),
-                ("1 2 3", "wybór ulepszenia po fali"),
+                ("1-4", "sklep po fali: kup ulepszenie"),
+                ("SPACJA", "sklep: następna fala"),
                 ("ESC", "pauza"),
             });
             Column(40f, "GOGLE VR", new[]
@@ -545,10 +565,11 @@ namespace WizardTower
                 ("SPUST", "prawą złap cięciwę, naciągnij, puść"),
                 ("GAŁKA", "obrót"),
                 ("KULA", "dotknij lub zestrzel kulę = start"),
-                ("ULEPSZ.", "zestrzel kulę z ulepszeniem"),
+                ("POSTAĆ", "karty po lewej od kuli"),
+                ("SKLEP", "dotknij karty albo ją zestrzel"),
             });
             UiKit.Txt(card, "Goal",
-                    "Strzał w głowę = podwójne obrażenia.  Bombowce zestrzel jako pierwsze.",
+                    "Za gobliny dostajesz monety - po każdej fali wydasz je w sklepie.\nStrzał w głowę = podwójne obrażenia.  Bombowce zestrzel jako pierwsze.",
                     22, new Color(1f, 1f, 1f, 0.75f), TextAnchor.UpperCenter, true)
                 .rectTransform.Place(new Vector2(0.5f, 0f), new Vector2(0f, 120f), new Vector2(1100f, 70f), new Vector2(0.5f, 0f));
             var b = UiKit.MakeButton(card, "WRÓĆ", Back, new Vector2(260f, 60f));
@@ -645,65 +666,307 @@ namespace WizardTower
 
             var again = UiKit.MakeButton(p, "ZAGRAJ PONOWNIE", Restart, new Vector2(440f, 76f), true, 32);
             ((RectTransform)again.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -190f), new Vector2(440f, 76f));
+            var hero = UiKit.MakeButton(p, "ZMIEŃ POSTAĆ", OpenHeroes, new Vector2(440f, 62f), false, 26);
+            ((RectTransform)hero.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -274f), new Vector2(440f, 62f));
             var menu = UiKit.MakeButton(p, "MENU GŁÓWNE", ToMenu, new Vector2(440f, 62f), false, 26);
-            ((RectTransform)menu.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -280f), new Vector2(440f, 62f));
+            ((RectTransform)menu.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -346f), new Vector2(440f, 62f));
         }
 
-        void BuildUpgrade()
+        /// <summary>Rzad podpowiedzi klawiszy (wysrodkowany): klawisz + opis.</summary>
+        static void KeyRow(RectTransform parent, float y, params (string key, string what)[] items)
         {
-            var p = PanelRoot(Panel.Upgrade, "Upgrade");
-            Dim(p, new Color(0.02f, 0.01f, 0.05f, 0.6f));
-            UiKit.Txt(p, "Title", "WYBIERZ ULEPSZENIE", 60, Color.white, TextAnchor.MiddleCenter).Display()
-                .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f)
-                .rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 372f), new Vector2(1700f, 110f));
-            upSub = UiKit.Txt(p, "Sub", "", 28, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f);
-            upSub.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(1400f, 40f));
-            upCards = UiKit.Rect("Cards", p);
-            upCards.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -30f), new Vector2(1300f, 540f));
+            var row = UiKit.Rect("Keys", parent);
+            row.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1400f, 44f));
+            float x = 0f;
+            foreach (var (key, what) in items)
+            {
+                var k = UiKit.KeyCap(row, key, Vector2.zero, new Vector2(0.5f, 0.5f), 34f, 17);
+                k.pivot = new Vector2(0f, 0.5f);
+                k.anchoredPosition = new Vector2(x, 0f);
+                x += k.sizeDelta.x + 10f;
+                var t = UiKit.Txt(row, "T", what, 20, new Color(1f, 1f, 1f, 0.7f), TextAnchor.MiddleLeft, true).Shadowed(2f, 0.7f);
+                t.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(x, 0f), new Vector2(300f, 30f), new Vector2(0f, 0.5f));
+                x += t.preferredWidth + 34f;
+            }
+            float shift = -(x - 34f) * 0.5f;
+            foreach (RectTransform c in row) c.anchoredPosition += new Vector2(shift, 0f);
         }
 
-        public void ShowUpgrades(List<UpgradeDef> offer)
+        static Text PanelTitle(RectTransform p, string text, float y)
+        {
+            var t = UiKit.Txt(p, "Title", text, 64, Color.white, TextAnchor.MiddleCenter).Display()
+                .Gradient(UiKit.GoldLight, UiKit.GoldDark).Outlined(new Color(0.2f, 0.08f, 0.02f, 0.9f), 3f).Shadowed(5f, 0.5f);
+            t.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, y), new Vector2(1700f, 100f));
+            return t;
+        }
+
+        /// <summary>Klikniecie w UI nie zostawia zaznaczenia - inaczej SPACJA/ENTER "klikalyby" je jeszcze raz.</summary>
+        static void Deselect()
+        {
+            if (EventSystem.current) EventSystem.current.SetSelectedGameObject(null);
+        }
+
+        // ================================================================== sklep
+
+        void BuildShop()
+        {
+            var p = PanelRoot(Panel.Shop, "Shop");
+            Dim(p, new Color(0.02f, 0.01f, 0.05f, 0.62f));
+            PanelTitle(p, "SKLEP", 418f);
+            shopSub = UiKit.Txt(p, "Sub", "", 27, UiKit.Parchment, TextAnchor.MiddleCenter, true).Shadowed(2f, 0.7f);
+            shopSub.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 356f), new Vector2(1400f, 40f));
+
+            shopCoinsRow = UiKit.Rect("Coins", p);
+            shopCoinsRow.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(400f, 60f));
+            shopCoinIcon = UiKit.CoinIcon(shopCoinsRow, 46f);
+            shopCoins = UiKit.Txt(shopCoinsRow, "Val", "0", 50, Color.white, TextAnchor.MiddleLeft).Display()
+                .Gradient(UiKit.GoldLight, UiKit.Gold).Shadowed(3f, 0.6f);
+
+            shopCards = UiKit.Rect("Cards", p);
+            shopCards.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -22f), new Vector2(1600f, UpgradeCard.Height));
+
+            shopNote = UiKit.Txt(p, "Note", "", 26, UiKit.GoldLight, TextAnchor.MiddleCenter).Display().Shadowed(2f, 0.7f);
+            shopNote.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -322f), new Vector2(1400f, 36f));
+
+            var reroll = UiKit.MakeButton(p, "", () => { Deselect(); if (upT > 0.35f && GameManager.I) GameManager.I.Reroll(); }, new Vector2(420f, 66f), false, 26);
+            ((RectTransform)reroll.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(-230f, -392f), new Vector2(420f, 66f));
+            rerollLabel = reroll.GetComponentInChildren<Text>();
+            rerollLabel.rectTransform.offsetMax = new Vector2(-50f, 0f);
+            UiKit.CoinIcon(reroll.transform, 30f).Place(new Vector2(1f, 0.5f), new Vector2(-40f, 0f), new Vector2(30f, 30f));
+            var next = UiKit.MakeButton(p, "NASTĘPNA FALA", () => { Deselect(); if (upT > 0.35f && GameManager.I) GameManager.I.CloseShop(); }, new Vector2(420f, 74f), true, 30);
+            ((RectTransform)next.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(230f, -392f), new Vector2(420f, 74f));
+            KeyRow(p, -468f, ("1 2 3", "kup ulepszenie"), ("4", "naprawa wieży"), ("R", "losuj ponownie"), ("SPACJA", "następna fala"));
+        }
+
+        public void ShowShop()
         {
             if (!built) return;
-            foreach (Transform c in upCards) Destroy(c.gameObject);
-            upTypes.Clear();
-            upAnims.Clear();
-            var gm = GameManager.I;
-            upSub.text = "Fala " + gm.Wave + " odparta";
-            float w = 370f, gap = 46f;
-            float x0 = -(offer.Count - 1) * (w + gap) * 0.5f;
-            for (int i = 0; i < offer.Count; i++) BuildUpgradeCard(offer[i], i, new Vector2(x0 + i * (w + gap), 0f), w);
             upT = 0f;
-            Show(Panel.Upgrade);
+            noteT = 0f;
+            shopCoinsShown = -1;
+            RefreshShop();
+            Show(Panel.Shop);
         }
 
-        public void HideUpgrades()
+        public void HideShop()
         {
-            if (built && current == Panel.Upgrade) Show(Panel.None);
+            if (built && current == Panel.Shop) Show(Panel.None);
         }
 
-        void BuildUpgradeCard(UpgradeDef d, int idx, Vector2 pos, float w)
+        /// <summary>Krotki napis w sklepie: "Kupiono..." albo na czerwono "Za malo monet!".</summary>
+        public void ShopNote(string text, bool bad)
         {
-            var c = UpgradeCard.Build(upCards, d, (idx + 1).ToString(), pos, w);
+            if (!built) return;
+            shopNote.text = text;
+            shopNote.color = bad ? new Color(1f, 0.45f, 0.38f) : new Color(0.75f, 1f, 0.7f);
+            noteT = 2.2f;
+            if (bad) shopPop = -1f;
+        }
+
+        /// <summary>Karty sklepu od nowa (po zakupie, losowaniu). Wejscie kart animuje sie tylko przy otwarciu.</summary>
+        void RefreshShop()
+        {
+            var gm = GameManager.I;
+            if (!built || !gm || !gm.InShop) return;
+            foreach (Transform c in shopCards) Destroy(c.gameObject);
+            upAnims.Clear();
+            shopSub.text = "Fala " + gm.Wave + " odparta   ·   kupuj ulepszenia za monety z goblinów";
+            int n = gm.Shop.Count + 1;
+            float w = 350f, gap = 40f;
+            float x0 = -(n - 1) * (w + gap) * 0.5f;
+            for (int i = 0; i < gm.Shop.Count; i++)
+            {
+                var s = gm.Shop[i];
+                int k = i;
+                Hook(UpgradeCard.Build(shopCards, s.def, (i + 1).ToString(), new Vector2(x0 + i * (w + gap), 0f), w, s.price, s.sold), () => gm.Buy(k));
+            }
+            Hook(UpgradeCard.BuildRepair(shopCards, n.ToString(), new Vector2(x0 + (n - 1) * (w + gap), 0f), w, GameManager.RepairPrice, gm.TowerHp / gm.MaxHp),
+                gm.BuyRepair);
+            rerollLabel.text = "LOSUJ PONOWNIE   " + gm.RerollPrice;
+            rerollLabel.color = gm.Coins >= gm.RerollPrice ? UiKit.Parchment : new Color(1f, 0.5f, 0.45f);
+            if (upT > 0.6f)
+                foreach (var a in upAnims) a.Group().alpha = 1f;
+        }
+
+        void Hook(UpgradeCard c, System.Func<bool> act)
+        {
             upAnims.Add(c.anim);
-            upTypes.Add(d.type);
+            if (!c.active) return;
             var btn = c.root.gameObject.AddComponent<Button>();
             btn.targetGraphic = c.bg;
             btn.transition = Selectable.Transition.None;
-            var t = d.type;
-            btn.onClick.AddListener(() => Pick(t));
+            btn.onClick.AddListener(() =>
+            {
+                Deselect();
+                if (upT > 0.35f) act();
+            });
             var hover = c.root.gameObject.AddComponent<UIHover>();
             hover.frame = c.frame;
             hover.glow = c.glow;
-            hover.hoverScale = 1.06f;
+            hover.hoverScale = 1.05f;
             hover.frameNormal = c.frameNormal;
             hover.frameHover = c.frameHover;
         }
 
-        void Pick(UpgradeType t)
+        void UpdateShop(GameManager gm, float udt)
+        {
+            upT += udt;
+            for (int i = 0; i < upAnims.Count; i++)
+            {
+                if (!upAnims[i]) continue;
+                float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((upT - 0.15f - i * 0.1f) / 0.35f));
+                upAnims[i].localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, e);
+                upAnims[i].anchoredPosition = new Vector2(0f, (1f - e) * -60f);
+                upAnims[i].Group().alpha = e;
+            }
+            // monety: licznik "podskakuje" przy zmianie, trzesie sie, gdy za malo
+            if (gm.Coins != shopCoinsShown)
+            {
+                if (shopCoinsShown >= 0) shopPop = 1f;
+                shopCoinsShown = gm.Coins;
+                shopCoins.text = gm.Coins.ToString();
+                float vw = shopCoins.preferredWidth;
+                float x0 = -(vw + 58f) * 0.5f;
+                shopCoinIcon.Place(new Vector2(0.5f, 0.5f), new Vector2(x0 + 23f, 0f), new Vector2(46f, 46f));
+                shopCoins.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(x0 + 58f, 0f), new Vector2(vw + 10f, 60f), new Vector2(0f, 0.5f));
+            }
+            shopPop = Mathf.MoveTowards(shopPop, 0f, udt * 3f);
+            float shake = shopPop < 0f ? Mathf.Sin(Time.unscaledTime * 60f) * 10f * -shopPop : 0f;
+            shopCoinsRow.anchoredPosition = new Vector2(shake, 300f);
+            shopCoinsRow.localScale = Vector3.one * (1f + 0.18f * Mathf.Max(0f, shopPop));
+            noteT = Mathf.MoveTowards(noteT, 0f, udt);
+            var nc = shopNote.color;
+            nc.a = Mathf.Clamp01(noteT / 0.4f);
+            shopNote.color = nc;
+
+            var kb = Keyboard.current;
+            if (kb == null || upT <= 0.35f) return;
+            int k = kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ? 0
+                  : kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame ? 1
+                  : kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ? 2
+                  : kb.digit4Key.wasPressedThisFrame || kb.numpad4Key.wasPressedThisFrame ? 3 : -1;
+            if (k >= 0 && k < gm.Shop.Count) gm.Buy(k);
+            else if (k == gm.Shop.Count) gm.BuyRepair();
+            if (kb.rKey.wasPressedThisFrame) gm.Reroll();
+            if (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) gm.CloseShop();
+        }
+
+        // ================================================================== wybor postaci
+
+        void BuildHeroes()
+        {
+            var p = PanelRoot(Panel.Heroes, "Heroes");
+            Dim(p, new Color(0.02f, 0.01f, 0.05f, 0.55f));
+            PanelTitle(p, "WYBIERZ POSTAĆ", 430f);
+            UiKit.Txt(p, "Sub", "Każda postać ma inny łuk. Kolejne odblokujesz, gdy przetrwasz więcej fal.", 26, UiKit.Parchment, TextAnchor.MiddleCenter, true)
+                .Shadowed(2f, 0.7f).rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 366f), new Vector2(1400f, 40f));
+            heroCards = UiKit.Rect("Cards", p);
+            heroCards.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, 20f), new Vector2(1400f, HeroCard.Height));
+            heroNote = UiKit.Txt(p, "Note", "", 25, new Color(1f, 0.6f, 0.5f), TextAnchor.MiddleCenter).Display().Shadowed(2f, 0.7f);
+            heroNote.rectTransform.Place(new Vector2(0.5f, 0.5f), new Vector2(0f, -302f), new Vector2(1400f, 36f));
+            var back = UiKit.MakeButton(p, "WRÓĆ", () => { Deselect(); Back(); }, new Vector2(320f, 66f), false, 28);
+            ((RectTransform)back.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(-200f, -376f), new Vector2(320f, 66f));
+            var play = UiKit.MakeButton(p, "GRAJ", () => { Deselect(); PlaySelected(); }, new Vector2(420f, 76f), true, 32);
+            ((RectTransform)play.transform).Place(new Vector2(0.5f, 0.5f), new Vector2(200f, -376f), new Vector2(420f, 76f));
+            playLabel = play.GetComponentInChildren<Text>();
+            KeyRow(p, -456f, ("1 2 3", "wybór postaci"), ("ENTER", "graj"), ("ESC", "wróć"));
+        }
+
+        void OpenHeroes()
         {
             var gm = GameManager.I;
-            if (gm && gm.ChoosingUpgrade && upT > 0.35f) gm.ChooseUpgrade(t);
+            if (!gm || gm.State == GameState.Playing || (player && player.Flying)) return;
+            heroT = 0f;
+            heroNoteT = 0f;
+            RefreshHeroes();
+            Open(Panel.Heroes);
+        }
+
+        void RefreshHeroes()
+        {
+            if (!built) return;
+            foreach (Transform c in heroCards) Destroy(c.gameObject);
+            heroAnims.Clear();
+            float w = 390f, gap = 44f;
+            int n = Heroes.All.Length;
+            float x0 = -(n - 1) * (w + gap) * 0.5f;
+            for (int i = 0; i < n; i++)
+            {
+                var h = Heroes.All[i];
+                var hc = HeroCard.Build(heroCards, h, (i + 1).ToString(), new Vector2(x0 + i * (w + gap), 0f), w, false);
+                heroAnims.Add(hc.c.anim);
+                var btn = hc.c.root.gameObject.AddComponent<Button>();
+                btn.targetGraphic = hc.c.bg;
+                btn.transition = Selectable.Transition.None;
+                var id = h.id;
+                btn.onClick.AddListener(() =>
+                {
+                    Deselect();
+                    PickHero(id);
+                });
+                if (hc.unlocked && !hc.selected)
+                {
+                    var hover = hc.c.root.gameObject.AddComponent<UIHover>();
+                    hover.frame = hc.c.frame;
+                    hover.glow = hc.c.glow;
+                    hover.hoverScale = 1.04f;
+                    hover.frameNormal = hc.c.frameNormal;
+                    hover.frameHover = hc.c.frameHover;
+                }
+            }
+            if (playLabel) playLabel.text = "GRAJ: " + Heroes.Current.name.ToUpperInvariant();
+            if (heroT > 0.6f)
+                foreach (var a in heroAnims) a.Group().alpha = 1f;
+        }
+
+        void PickHero(HeroId id)
+        {
+            if (heroT < 0.3f) return;
+            var h = Heroes.Get(id);
+            if (!Heroes.IsUnlocked(h))
+            {
+                heroNote.text = "Zablokowana: " + h.unlock.ToLowerInvariant() + "  (twój rekord: " + Heroes.BestWave + " / " + h.unlockWave + " fal)";
+                heroNoteT = 2.5f;
+                Sfx.Play(Sfx.Id.UiClick, Vector3.zero, 0.7f, 0.55f, 0f);
+                return;
+            }
+            if (Heroes.Current == h) return;
+            Heroes.Select(id);   // przebuduje karty (Heroes.Changed)
+            Sfx.Play(Sfx.Id.Nock, Vector3.zero, 0.8f, 1f, 0f);
+            Sfx.Play(Sfx.Id.Upgrade, Vector3.zero, 0.5f, 1.25f, 0f);
+        }
+
+        void PlaySelected()
+        {
+            var gm = GameManager.I;
+            if (!gm || heroT < 0.3f) return;
+            if (gm.State == GameState.GameOver) Restart();
+            else OnPlay();
+        }
+
+        void UpdateHeroes(float udt)
+        {
+            heroT += udt;
+            for (int i = 0; i < heroAnims.Count; i++)
+            {
+                if (!heroAnims[i]) continue;
+                float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((heroT - 0.1f - i * 0.1f) / 0.35f));
+                heroAnims[i].localScale = Vector3.one * Mathf.Lerp(0.85f, 1f, e);
+                heroAnims[i].anchoredPosition = new Vector2(0f, (1f - e) * -50f);
+                heroAnims[i].Group().alpha = e;
+            }
+            heroNoteT = Mathf.MoveTowards(heroNoteT, 0f, udt);
+            var nc = heroNote.color;
+            nc.a = Mathf.Clamp01(heroNoteT / 0.4f);
+            heroNote.color = nc;
+
+            var kb = Keyboard.current;
+            if (kb == null || heroT < 0.3f) return;
+            int k = kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ? 0
+                  : kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame ? 1
+                  : kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ? 2 : -1;
+            if (k >= 0 && k < Heroes.All.Length) PickHero(Heroes.All[k].id);
+            if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame) PlaySelected();
         }
 
         void RebuildOwned(GameManager gm)
@@ -747,7 +1010,7 @@ namespace WizardTower
 
         void Back() => Show(back == Panel.HowTo || back == Panel.Settings ? Panel.Main : back);
 
-        public bool IsPaused => current == Panel.Pause || current == Panel.Upgrade || ((current == Panel.Settings || current == Panel.HowTo) && back == Panel.Pause);
+        public bool IsPaused => current == Panel.Pause || current == Panel.Shop || ((current == Panel.Settings || current == Panel.HowTo) && back == Panel.Pause);
 
         void OnPlay()
         {
@@ -889,8 +1152,35 @@ namespace WizardTower
                 case "pause": Open(Panel.Pause); break;
                 case "resume": Resume(); break;
                 case "main": Show(Panel.Main); break;
-                case "upgrade": if (GameManager.I) GameManager.I.OfferUpgrades(); break;
-                case "pick": if (GameManager.I && upTypes.Count > 0) { upT = 1f; Pick(upTypes[0]); } break;
+                case "heroes": OpenHeroes(); break;
+                case "upgrade": if (GameManager.I) GameManager.I.OpenShop(); break;
+                case "pick":
+                    if (GameManager.I)
+                    {
+                        upT = 1f;
+                        GameManager.I.Buy(0);
+                        GameManager.I.CloseShop();
+                    }
+                    break;
+            }
+        }
+
+        void OnCoins(int n)
+        {
+            if (!built) return;
+            if (coinGainT <= 0f) coinGainSum = 0;
+            coinGainSum += n;
+            coinGainT = 1.4f;
+            coinGain.text = "+" + coinGainSum;
+        }
+
+        void OnDestroy()
+        {
+            Heroes.Changed -= RefreshHeroes;
+            if (GameManager.I)
+            {
+                GameManager.I.ShopChanged -= RefreshShop;
+                GameManager.I.CoinsGained -= OnCoins;
             }
         }
 
@@ -936,7 +1226,7 @@ namespace WizardTower
         {
             if (!built) return;
             comboText.text = "COMBO x" + kills + "!";
-            comboSub.text = "+" + bonus + " pkt";
+            comboSub.text = "+" + bonus + " monet";
             comboT = 1.6f;
         }
 
@@ -954,10 +1244,13 @@ namespace WizardTower
             var gm = GameManager.I;
             int t = Mathf.FloorToInt(gm.PlayTime);
             goStats.text =
-                "Wynik:  <color=#FFD36B><b>" + gm.Score + "</b></color>\n" +
-                "Fala:  <b>" + gm.Wave + "</b>      Pokonane gobliny:  <b>" + gm.Kills + "</b>\n" +
-                "Czas obrony:  <b>" + (t / 60) + ":" + (t % 60).ToString("00") + "</b>      Rekord:  <b>" + gm.Best + "</b>";
-            goRecord.gameObject.SetActive(record);
+                "Przetrwane fale:  <color=#FFD36B><b>" + gm.WavesCleared + "</b></color>      Rekord:  <b>" + gm.BestWave + "</b>\n" +
+                "Zebrane monety:  <color=#FFD36B><b>" + gm.CoinsEarned + "</b></color>      Gobliny:  <b>" + gm.Kills + "</b>\n" +
+                "Czas obrony:  <b>" + (t / 60) + ":" + (t % 60).ToString("00") + "</b>      Postać:  <b>" + Heroes.Current.name + "</b>";
+            string rec = record ? "NOWY REKORD!" : "";
+            if (gm.NewHeroes.Count > 0) rec += (rec != "" ? "   ·   " : "") + "NOWA POSTAĆ: " + gm.NewHeroes[0].name.ToUpperInvariant();
+            goRecord.text = rec;
+            goRecord.gameObject.SetActive(rec != "");
             yield return new WaitForSecondsRealtime(1.8f);
             Show(Panel.GameOver);
             goRoutine = null;
@@ -975,30 +1268,13 @@ namespace WizardTower
             var kb = Keyboard.current;
             if (kb != null && kb.escapeKey.wasPressedThisFrame)
             {
-                if (current == Panel.HowTo || current == Panel.Settings) Back();
+                if (current == Panel.HowTo || current == Panel.Settings || current == Panel.Heroes) Back();
                 else if (current == Panel.Pause) Resume();
                 else if (current == Panel.None && gm.State == GameState.Playing && !(player && player.Flying)) Open(Panel.Pause);
             }
 
-            if (kb != null && current == Panel.Upgrade && upT > 0.35f)
-            {
-                int k = kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame ? 0
-                      : kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame ? 1
-                      : kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame ? 2 : -1;
-                if (k >= 0 && k < upTypes.Count) Pick(upTypes[k]);
-            }
-            if (current == Panel.Upgrade)
-            {
-                upT += udt;
-                for (int i = 0; i < upAnims.Count; i++)
-                {
-                    if (!upAnims[i]) continue;
-                    float e = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((upT - 0.15f - i * 0.12f) / 0.35f));
-                    upAnims[i].localScale = Vector3.one * Mathf.Lerp(0.8f, 1f, e);
-                    upAnims[i].anchoredPosition = new Vector2(0f, (1f - e) * -60f);
-                    upAnims[i].Group().alpha = e;
-                }
-            }
+            if (current == Panel.Shop) UpdateShop(gm, udt);
+            if (current == Panel.Heroes) UpdateHeroes(udt);
 
             bool paused = IsPaused;
             Time.timeScale = paused ? 0f : GameManager.TimeScaleMul;
@@ -1059,12 +1335,17 @@ namespace WizardTower
 
             waveVal.text = Mathf.Max(1, gm.Wave).ToString();
             goblinVal.text = gm.AliveGoblins.ToString();
-            if (gm.Score != lastScore)
+            if (gm.Coins != lastScore)
             {
-                if (gm.Score > lastScore) scorePop = 1f;
-                lastScore = gm.Score;
+                if (gm.Coins > lastScore) scorePop = 1f;
+                lastScore = gm.Coins;
             }
-            scoreVal.text = gm.Score.ToString();
+            scoreVal.text = gm.Coins.ToString();
+            coinGainT = Mathf.MoveTowards(coinGainT, 0f, udt);
+            var cgc = coinGain.color;
+            cgc.a = Mathf.Clamp01(coinGainT / 0.4f);
+            coinGain.color = cgc;
+            coinGain.rectTransform.anchoredPosition = new Vector2(-62f, -166f + (1.4f - coinGainT) * 10f);
             scorePop = Mathf.MoveTowards(scorePop, 0f, udt * 3f);
             scoreRt.localScale = Vector3.one * (1f + 0.22f * Mathf.Sin(scorePop * Mathf.PI * 0.5f));
 

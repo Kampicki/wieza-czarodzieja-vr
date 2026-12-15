@@ -124,9 +124,9 @@ namespace WizardTower
                 gm.OnWaveCleared(wave);
                 yield return new WaitForSeconds(1.8f);
 
-                // wybor ulepszenia - gra czeka, az gracz wybierze
-                gm.OfferUpgrades();
-                while (gm.State == GameState.Playing && gm.ChoosingUpgrade) yield return null;
+                // sklep - gra czeka, az gracz kliknie "Nastepna fala"
+                gm.OpenShop();
+                while (gm.State == GameState.Playing && gm.InShop) yield return null;
                 if (gm.State != GameState.Playing) yield break;
                 yield return new WaitForSeconds(2.2f);
             }

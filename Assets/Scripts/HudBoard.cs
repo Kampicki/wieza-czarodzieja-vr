@@ -25,6 +25,10 @@ namespace WizardTower
         {
             if (bodyFont) TextUtil.Body = bodyFont;
             if (titleFont) TextUtil.Title = titleFont;
+            // tablica: zamiast wyniku sa monety
+            var root = boardRoot ? boardRoot.transform : transform;
+            foreach (var tm in root.GetComponentsInChildren<TextMesh>(true))
+                if (tm.text == "WYNIK") tm.text = "MONETY";
         }
 
         void Update()
@@ -34,7 +38,7 @@ namespace WizardTower
             if (!controlsBuilt && Platform.Ready && Platform.IsVR) BuildControlsCard();
 
             if (waveText) waveText.text = gm.State == GameState.Menu ? "-" : gm.Wave.ToString();
-            if (scoreText) scoreText.text = gm.Score.ToString();
+            if (scoreText) scoreText.text = gm.Coins.ToString();
 
             // trafienie w wieze: liczby na tablicy na chwile czerwienieja
             damageFlash = Mathf.MoveTowards(damageFlash, 0f, Time.unscaledDeltaTime * 2.5f);
@@ -101,7 +105,7 @@ namespace WizardTower
         {
             BuildControlsCard();
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
-            Sticky("Wieża Łucznika", "Dotknij kuli albo ją zestrzel, aby zacząć");
+            Sticky("Wieża Łucznika", "Po lewej wybierz postać, potem dotknij kuli albo ją zestrzel");
         }
 
         public void ShowPlaying()
@@ -113,8 +117,9 @@ namespace WizardTower
         public void ShowGameOver(bool record)
         {
             var gm = GameManager.I;
-            Sticky("Wieża padła", (record ? "Nowy rekord!   " : "") + "Wynik " + gm.Score + "   Fala " + gm.Wave +
-                                  "\nDotknij kuli, aby zagrać jeszcze raz");
+            string unlocked = gm.NewHeroes.Count > 0 ? "   Nowa postać: " + gm.NewHeroes[0].name + "!" : "";
+            Sticky("Wieża padła", (record ? "Nowy rekord!   " : "") + "Przetrwane fale " + gm.WavesCleared + "   Monety " + gm.CoinsEarned + unlocked +
+                                  "\nWybierz postać po lewej i dotknij kuli, aby zagrać jeszcze raz");
             if (menuInfo) menuInfo.SetActive(!Platform.Ready || Platform.IsVR);
         }
 

@@ -151,7 +151,7 @@ namespace WizardTower
             foreach (var p in paths)
             {
                 float act = playing ? Mathf.Max(p.active, showAll > 0f ? 1f : 0f) : 0f;
-                if (gm.ChoosingUpgrade) act *= 0.3f;
+                if (gm.InShop) act *= 0.3f;
                 p.flash = Mathf.MoveTowards(p.flash, 0f, Time.deltaTime * 0.35f);
                 float pulse = 0.5f + 0.5f * Mathf.Sin(t * 3f + p.angle);
                 float baseA = playing ? 0.1f : 0.05f;

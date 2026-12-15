@@ -52,6 +52,8 @@ namespace WizardTower
         public bool IsBurning => burnT > 0f;
         public bool IsSlowed => slowT > 0f;
         public Vector3 AimPoint => transform.position + Vector3.up * 0.7f * transform.lossyScale.y;
+        /// <summary>Predkosc marszu (bez odrzutu) - luk na PC celuje z wyprzedzeniem.</summary>
+        public Vector3 Velocity { get; private set; }
         public Transform HeadPart => head;
         public bool HeadPopped => poppedHead != null;
 
@@ -184,9 +186,15 @@ namespace WizardTower
             }
 
             // odrzut po trafieniu
+            Vector3 walk = pos - transform.position;
             pos += knock * dt;
             knock = Vector3.Lerp(knock, Vector3.zero, dt * 5f);
             if (GameManager.I) pos.y = GameManager.I.GroundHeight(pos);
+            if (dt > 0f)
+            {
+                walk.y = 0f;
+                Velocity = Vector3.Lerp(Velocity, Vector3.ClampMagnitude(walk / dt, 10f), Mathf.Clamp01(dt * 12f));
+            }
             transform.position = pos;
 
             if (dist > 0.1f)
@@ -361,6 +369,7 @@ namespace WizardTower
         void Die(Vector3 from, bool headshot = false)
         {
             state = S.Dead;
+            Velocity = Vector3.zero;
             Unregister();
             if (GameManager.I) GameManager.I.AddKill(points, transform.position);
             if (isBoss && GameManager.I) GameManager.I.OnBossKilled(this);
